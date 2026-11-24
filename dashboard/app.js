@@ -1,4 +1,4 @@
-// RunLedger dashboard. All stored content is untrusted: it only ever reaches the
+// Threadwake dashboard. All stored content is untrusted: it only ever reaches the
 // page through textContent / DOM construction, never through innerHTML.
 "use strict";
 
@@ -69,7 +69,7 @@ async function api(path) {
   try {
     res = await fetch(path, { headers: { Accept: "application/json" }, cache: "no-store" });
   } catch (err) {
-    throw new ApiError("Cannot reach the dashboard server. Is `runledger.py dashboard` still running?", 0, "network");
+    throw new ApiError("Cannot reach the dashboard server. Is `threadwake.py dashboard` still running?", 0, "network");
   }
   let body = null;
   try { body = await res.json(); } catch (err) { /* non-JSON error page */ }
@@ -529,15 +529,15 @@ function renderSetup(info) {
   const missingTable = info.error === "missing_table";
   els.detailInner.replaceChildren(h("section", { class: "state-panel setup" },
     h("p", { class: "eyebrow" }, "Setup needed"),
-    h("h1", { tabindex: "-1", class: "panel-title" }, missingTable ? "This database has no runs table yet" : "No RunLedger database found"),
+    h("h1", { tabindex: "-1", class: "panel-title" }, missingTable ? "This database has no runs table yet" : "No Threadwake database found"),
     h("p", {}, "The dashboard is reading:"),
     h("pre", { class: "shell" }, db),
     h("p", {}, missingTable
-      ? "The file exists but RunLedger has not written to it. Record a run with this database, then press Refresh."
+      ? "The file exists but Threadwake has not written to it. Record a run with this database, then press Refresh."
       : "Record your first run with the CLI (this creates the database), then press Refresh. The dashboard itself never creates or changes the database."),
-    h("pre", { class: "shell" }, `python runledger.py --db ${quotedDb} run --repo . "Which file starts this app?"`),
+    h("pre", { class: "shell" }, `python threadwake.py --db ${quotedDb} run --repo . "Which file starts this app?"`),
     h("p", {}, "Using a different database? Restart the dashboard and point it there:"),
-    h("pre", { class: "shell" }, 'python runledger.py dashboard --db "D:\\path\\to\\runs.db"'),
+    h("pre", { class: "shell" }, 'python threadwake.py dashboard --db "D:\\path\\to\\runs.db"'),
     h("div", { class: "actions" }, h("button", { type: "button", class: "btn", onclick: () => refreshAll() }, icon("refresh"), "Refresh"))));
 }
 
@@ -547,7 +547,7 @@ function renderPlaceholder() {
       title: app.q || app.stateFilter ? "No run selected" : "No runs yet",
       body: h("p", {}, app.q || app.stateFilter
         ? "Adjust the search or status filter to find a run."
-        : "Runs you record with python runledger.py run will appear here."),
+        : "Runs you record with python threadwake.py run will appear here."),
     }));
   } else {
     els.detailInner.replaceChildren(statePanel({ title: "Select a run", body: h("p", {}, "Choose a run from the history to see its answer, commands and file changes.") }));

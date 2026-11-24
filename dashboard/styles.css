@@ -1,4 +1,4 @@
-/* RunLedger dashboard: system fonts only so it works offline. */
+/* Threadwake dashboard: system fonts only so it works offline. */
 :root {
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue",
     Arial, "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;

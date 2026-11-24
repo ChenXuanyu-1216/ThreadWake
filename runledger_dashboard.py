@@ -1,6 +1,6 @@
-"""Read-only local web dashboard for browsing RunLedger history.
+"""Read-only local web dashboard for browsing Threadwake history.
 
-Start it through the CLI: ``python runledger.py dashboard`` (see README.md).
+Start it through the CLI: ``python threadwake.py dashboard`` (see README.md).
 The server opens the SQLite database in read-only mode for every request and
 never creates, migrates, or modifies run records.
 """
@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import runledger
+from ledger import evidence
 
 STATIC_DIR = Path(__file__).resolve().with_name("dashboard")
 STATIC_FILES = {
@@ -52,10 +52,10 @@ def resolve_db_path(path):
 
 
 def open_readonly(path):
-    """Open an existing RunLedger database without the ability to write to it."""
+    """Open an existing Threadwake database without the ability to write to it."""
     path = resolve_db_path(path)
     if not path.is_file():
-        raise DashboardError(503, "missing_database", f"No RunLedger database exists at {path}.")
+        raise DashboardError(503, "missing_database", f"No Threadwake database exists at {path}.")
     try:
         db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=5)
     except sqlite3.Error as exc:
@@ -71,7 +71,7 @@ def open_readonly(path):
     if table is None:
         db.close()
         raise DashboardError(503, "missing_table",
-                             f"{path} exists but has no RunLedger runs table yet.")
+                             f"{path} exists but has no Threadwake runs table yet.")
     return db
 
 
@@ -88,7 +88,7 @@ def preview(text, limit=PREVIEW_CHARS):
 def _filters(query="", state=""):
     where, params = [], []
     if query:
-        # Same matching rule as `runledger.py list --search`: prompt, answer and repository.
+        # Same matching rule as `threadwake.py list --search`: prompt, answer and repository.
         where.append("instr(lower(coalesce(prompt,'') || ' ' || coalesce(answer,'') || ' ' || "
                      "coalesce(repo,'')), lower(?)) > 0")
         params.append(query)
@@ -134,9 +134,9 @@ def _decode_tolerant(row):
 
 
 def get_run(db, rid):
-    """Return the same record `runledger.py show` prints, plus navigation metadata."""
+    """Return the same record `threadwake.py show` prints, plus navigation metadata."""
     try:
-        run = runledger.get(db, rid)
+        run = evidence.get(db, rid)
     except json.JSONDecodeError:
         run = _decode_tolerant(db.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone())
     except ValueError:
@@ -201,7 +201,7 @@ class DashboardServer(ThreadingHTTPServer):
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
-    server_version = "RunLedgerDashboard"
+    server_version = "ThreadwakeDashboard"
     sys_version = ""
 
     def log_message(self, format, *args):  # noqa: A002 - signature from the base class
@@ -294,7 +294,7 @@ def make_server(db_path, host="127.0.0.1", port=8765, verbose=False):
 def serve(db_path, host="127.0.0.1", port=8765, open_browser=True, verbose=False):
     server = make_server(db_path, host, port, verbose)
     info = status(server.db_path)
-    print(f"RunLedger dashboard: {server.url}")
+    print(f"Threadwake dashboard: {server.url}")
     print(f"Database (read-only): {server.db_path}")
     if not info["ready"]:
         print(f"Note: {info['message']} The page will show setup steps.")
