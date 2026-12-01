@@ -92,25 +92,76 @@ def configure(folder, repo, port):
     path = folder / "rules.json"
     original = path.read_bytes()
     config = json.loads(original.decode("utf-8-sig"))
-    if seed_review(config, repo):
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=folder, delete=False) as file:
-            draft = Path(file.name)
-            json.dump(config, file, ensure_ascii=False, indent=2)
-            file.write("\n")
-        try:
-            code = engine("check", str(draft))
-            if code:
-                return code
-            if path.read_bytes() != original:
-                raise ValueError("rules.json changed during setup. Retry to use the latest rules.")
-            draft.replace(path)
-        finally:
-            draft.unlink(missing_ok=True)
-    else:
-        code = engine("check", str(path))
+    changed = seed_review(config, repo)
+    code = write_rules(path, original, config, changed)
+    if code:
+        return code
+    print(f"Rules: {path}", flush=True)
+    return 0
+
+
+def write_rules(path, original, config, changed):
+    if not changed:
+        return engine("check", str(path))
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
+        draft = Path(file.name)
+        json.dump(config, file, ensure_ascii=False, indent=2)
+        file.write("\n")
+    try:
+        code = engine("check", str(draft))
         if code:
             return code
-    print(f"Rules: {path}", flush=True)
+        if path.read_bytes() != original:
+            raise ValueError("rules.json changed during setup. Retry to use the latest rules.")
+        draft.replace(path)
+    finally:
+        draft.unlink(missing_ok=True)
+    return 0
+
+
+def github(args):
+    from .github_workflow import register, rule_names
+    from .github_poll import repository
+
+    parser = argparse.ArgumentParser(prog="threadwake loop github")
+    sub = parser.add_subparsers(dest="action", required=True)
+    install = sub.add_parser("setup", help="register a public repository for automatic PR review")
+    install.add_argument("repo", type=repository)
+    install.add_argument("--every", type=int, choices=(15, 30, 60), default=15, help="polling interval in minutes")
+    install.add_argument("--data-dir", type=Path, default=ROOT / ".threadwake" / "github",
+                         help="directory for public PR evidence")
+    sub.add_parser("poll", help="poll the repository now").add_argument("repo", type=repository)
+    sub.add_parser("runs", help="show PR-review history").add_argument("repo", type=repository)
+    sub.add_parser("report", help="read completed review answers from local worker logs").add_argument("run", type=int)
+    options = parser.parse_args(args)
+    if options.action == "report":
+        turns = read_turns(profile(), options.run, include_answer=True)["turns"]
+        answers = [turn for turn in turns if turn["answer"]]
+        if not answers:
+            raise ValueError("No completed Codex answers retained for this run.")
+        for turn in answers:
+            print(f"Run {options.run}, attempt {turn['attempt']}, turn {turn['turn']}\n{turn['answer']}\n")
+        return 0
+    poll_name, review_name = rule_names(options.repo)
+    if options.action == "poll":
+        return engine("run", poll_name)
+    if options.action == "runs":
+        return engine("runs", review_name)
+    folder = profile()
+    if not (folder / "config.json").exists():
+        code = setup(ROOT, 3361)
+        if code:
+            return code
+    with setup_lock(folder):
+        rules_path = folder / "rules.json"
+        original = rules_path.read_bytes()
+        config = json.loads(original.decode("utf-8-sig"))
+        changed, data = register(config, options.repo, options.every, options.data_dir)
+        code = write_rules(rules_path, original, config, changed)
+    if code:
+        return code
+    print(f"GitHub workflow: {options.repo}\nPoll rule: {poll_name}\nReview rule: {review_name}\nEvidence: {data}")
+    print(f"After the hub reloads the rules, run: python threadwake.py loop github poll {options.repo}")
     return 0
 
 
@@ -122,11 +173,14 @@ def main(argv):
               "  up                                 Run in the foreground\n"
               "  try | status | answer ID CHOICE     Test, inspect or answer a decision\n"
               "  run project-review                 Review local changes\n"
+              "  github setup|poll|runs|report      Automate public GitHub PR reviews\n"
               "  evidence ID                        Show Codex commands across attempts\n"
               "  service remove                     Stop and remove the login service\n"
               "  engine-help                        List upstream commands")
         return 0
     command, *args = argv
+    if command == "github":
+        return github(args)
     if command in ("setup", "start"):
         parser = argparse.ArgumentParser(prog=f"threadwake loop {command}")
         parser.add_argument("--repo", type=Path, default=ROOT, help="project for the initial review rule")

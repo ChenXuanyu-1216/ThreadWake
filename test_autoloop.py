@@ -64,3 +64,17 @@ class LoopTests(unittest.TestCase):
             self.assertIsNone(result[1]["exit_code"])
             with self.assertRaisesRegex(ValueError, "No local worker output"):
                 read_turns(home, 1)
+
+    def test_review_report_returns_only_completed_codex_answers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            folder = home / "worker" / "runs" / "11-1"
+            folder.mkdir(parents=True)
+            partial = {"type": "item.completed", "item": {"type": "agent_message", "text": "Unfinished result"}}
+            complete = {"type": "item.completed", "item": {"type": "agent_message", "text": "Review result"}}
+            (folder / "stdout-1.log").write_text(json.dumps(partial), encoding="utf-8")
+            (folder / "stdout-2.log").write_text("\n".join(map(json.dumps, [
+                complete, {"type": "turn.completed"}])), encoding="utf-8")
+            report = subprocess.check_output([sys.executable, ROOT / "threadwake.py", "loop", "github", "report", "11"],
+                                             cwd=ROOT, env=dict(os.environ, THREADWAKE_LOOP_HOME=str(home)), encoding="utf-8")
+            self.assertEqual(report.strip(), "Run 11, attempt 1, turn 2\nReview result")

@@ -8,6 +8,8 @@ Open [Threadwake Workspace](README-WORKSPACE.md) to work across local projects i
 
 ## Start the loop on Windows
 
+For the desktop workbench, double-click `Threadwake-Workbench.pyw` in File Explorer. It uses Tk, included with the standard Windows Python installer. If the hub is offline, click **Start background service**. This starts the hub and registers it for future Windows sign-ins. Once you see **Hub online**, enter a public GitHub repository in `owner/repo` form and click **Enable PR reviews**. **Poll now** runs the first check. Use the repository selector to view reviews and polls for another registered repository. **Show details** opens the latest action result or connection error. The **Decisions**, **Reviews** and **Polls** tabs update every 15 seconds while the window is open. You can close the workbench and PowerShell after starting the login service. Scheduled polling runs while the computer is awake and your Windows account is signed in.
+
 Open PowerShell in this repository. You need Python 3.10+, Node.js 24+, Git and a signed-in Codex CLI. The engine ships in the repository. Run the following in your normal Windows login session.
 
 ```powershell
@@ -32,6 +34,40 @@ python threadwake.py loop evidence 1
 ```
 
 By default the review rule targets this repository. To select another project at **first setup**, use e.g. `python threadwake.py loop start --repo "D:\code\DailyBoss"`. Set a different initial port using `--port 3362`. To change an existing rule, edit the file printed by setup, run `python threadwake.py loop check`, and allow a few seconds for the hub to reload it.
+
+### Automatic GitHub PR review
+
+Register a public GitHub repository by its owner and name, then poll it immediately:
+
+```powershell
+python threadwake.py loop github setup ChenXuanyu-1216/dailyboss
+python threadwake.py loop status
+python threadwake.py loop github poll ChenXuanyu-1216/dailyboss
+python threadwake.py loop github runs ChenXuanyu-1216/dailyboss
+```
+
+The hub must be running. If necessary, run `python threadwake.py loop start` first. The rules reload in a few seconds after setup. The poller runs every 15 minutes and makes read-only GitHub API requests without authentication. No webhook, GitHub CLI or token is needed for public repositories. Use `--every 30` or `--every 60` at setup for a longer interval. Repeating setup preserves your configuration and upgrades the original generated beta review prompt when present.
+
+1. The poller discovers ready (non-draft) open PRs and tracks their head and base SHAs. It collects observed check runs, combined commit status and the PR's changed-file patches.
+2. New revisions and changes in observed CI produce distinct events. Repeated observations reuse the same event ID, so the hub deduplicates retries.
+3. Codex reviews the captured diff in a dedicated read-only evidence directory. The workflow waits for active checks before creating an advisory desktop decision card. Missing checks and incomplete diff coverage are reported explicitly.
+4. Pick a decision with the desktop card or `python threadwake.py loop answer <card-id> <choice>`. The review thread resumes and records your decision for that observation. GitHub comments, approvals, merges, pushes and PR code execution are outside this workflow.
+
+For each review, use its run ID with `loop why` and `loop evidence`. Public PR snapshots are stored in the ignored `.threadwake/github/` directory. An observation is a point-in-time record of the PR and its head commit's visible CI. Check GitHub directly for current mergeability and required checks.
+
+Read the full completed Codex report from a retained worker log with `python threadwake.py loop github report <run-id>`. Reports are subject to the same worker-log retention period as command evidence.
+
+The unauthenticated API is rate-limited. In each cycle the poller checks up to three ready PRs and verifies up to three tracked PRs missing from the open list. It rotates both groups, reuses captured diff patches for unchanged revisions, and reports partial API failures in the poll history. A confirmed closure or return to draft produces a follow-up observation. Larger repositories or multiple schedules may need longer intervals. Patches are limited to 250,000 characters per revision. Unavailable or truncated patches mark coverage incomplete.
+
+To inspect polling history or pause the workflow:
+
+```powershell
+python threadwake.py loop runs github-poll:chenxuanyu-1216/dailyboss
+python threadwake.py loop pause github-poll:chenxuanyu-1216/dailyboss
+python threadwake.py loop resume github-poll:chenxuanyu-1216/dailyboss
+```
+
+Register a second public repository by running `loop github setup owner/repo` with its own name. The poll and review rules are scoped to that repository.
 
 ### Foreground mode
 
