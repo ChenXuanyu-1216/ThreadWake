@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 
-def read_turns(home: Path, run: int):
+def read_turns(home: Path, run: int, *, include_answer=False):
     if run < 1:
         raise ValueError("Run ID must be positive.")
     paths = []
@@ -18,6 +18,8 @@ def read_turns(home: Path, run: int):
     turns = []
     for attempt, turn, path in sorted(paths):
         record = {"attempt": attempt, "turn": turn, "thread": None, "commands": [], "exit_code": None}
+        answer = None
+        completed = False
         with path.open(encoding="utf-8", errors="replace") as stream:
             for line in stream:
                 try:
@@ -31,10 +33,17 @@ def read_turns(home: Path, run: int):
                 item = event.get("item")
                 if event.get("type") == "item.completed" and isinstance(item, dict) and item.get("type") == "command_execution":
                     record["commands"].append({"command": item.get("command"), "exit_code": item.get("exit_code")})
+                if include_answer:
+                    if event.get("type") == "item.completed" and isinstance(item, dict) and item.get("type") == "agent_message":
+                        answer = item.get("text")
+                    elif event.get("type") == "turn.completed":
+                        completed = True
         exit_file = path.with_name(f"exit-{turn}")
         if exit_file.is_file():
             value = exit_file.read_text().strip()
             if re.fullmatch(r"-?\d+", value):
                 record["exit_code"] = int(value)
+        if include_answer:
+            record["answer"] = answer if completed else None
         turns.append(record)
     return {"run": run, "turns": turns}

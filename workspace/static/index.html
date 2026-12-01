@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="threadwake-token" content="__WORKSPACE_TOKEN__">
+  <title>Threadwake Workspace</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="mark" aria-hidden="true">TW</span><div><strong>Threadwake</strong><small>Workspace</small></div></div>
+    <nav class="primary-nav" aria-label="Workspace navigation">
+      <button id="nav-sessions" class="section-link active">Sessions</button>
+      <button id="nav-tasks" class="section-link">Tasks <span id="task-count"></span></button>
+      <button id="nav-github" class="section-link">GitHub repositories</button>
+    </nav>
+    <div class="nav-label">PROJECTS <button id="add-project" class="icon-button" aria-label="Add workspace">+</button></div>
+    <nav id="projects" class="project-list" aria-label="Workspaces"></nav>
+    <div class="nav-label session-label">SESSIONS <button id="new-session" class="icon-button" aria-label="New session">+</button></div>
+    <nav id="sessions" class="session-list" aria-label="Sessions"></nav>
+    <div class="sidebar-bottom"><span class="status-dot" id="hub-dot"></span><span id="hub-status">Connecting…</span><button id="start" class="small">Start hub</button></div>
+    <button id="close" class="close-button">Close workspace</button>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <div><span class="eyebrow" id="project-label">WORKSPACE</span><h1 id="session-title">Start working</h1><p id="project-path"></p></div>
+      <div class="agent"><span class="agent-icon" aria-hidden="true">C</span><div><strong>Codex</strong><small id="access-label">Local agent</small></div></div>
+    </header>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <section id="conversation" class="conversation" aria-live="polite"></section>
+    <form id="composer" class="composer">
+      <textarea id="prompt" maxlength="4000" rows="3" placeholder="Describe a task, ask a question, or continue this session…" aria-label="Message to Codex"></textarea>
+      <div class="composer-foot"><span id="composer-hint">Choose a workspace and start a session.</span><button class="primary" id="send" type="submit">Send message <span aria-hidden="true">↑</span></button></div>
+    </form>
+    <section id="task-page" class="page" hidden>
+      <div class="page-heading"><div><h2>Task scheduler</h2><p>Plan work across all your projects.</p></div><button id="schedule-task" class="primary">+ Schedule task</button></div>
+      <div id="task-list"></div>
+      <h3 class="group-heading">Existing automations</h3>
+      <div id="native-task-list"></div>
+    </section>
+    <section id="github-page" class="page" hidden>
+      <div class="page-heading"><div><h2>GitHub repositories</h2><p>Connect your account and link local checkouts.</p></div><button id="refresh-github">Refresh</button></div>
+      <div id="github-connection" class="connection-card"></div>
+      <div id="repo-list"></div>
+    </section>
+  </main>
+  <aside class="inspector">
+    <div class="inspector-heading"><h2>Activity</h2><button id="refresh" class="icon-button" aria-label="Refresh">↻</button></div>
+    <div class="metrics"><div><small>Running</small><strong id="running">0</strong></div><div><small>Decisions</small><strong id="waiting">0</strong></div></div>
+    <section id="decisions" class="inspector-section"><h3>Decision center</h3><div id="decision-list"></div></section>
+    <section class="inspector-section"><h3>Execution history</h3><div id="runs"></div></section>
+    <section class="inspector-section"><h3>Automations</h3><div id="automations"></div></section>
+  </aside>
+  <dialog id="project-dialog">
+    <form id="project-form">
+      <h2>Add workspace</h2>
+      <label for="folder">Local folder</label><input id="folder" placeholder="D:\code\my-project" required>
+      <input id="expected-repo" type="hidden">
+      <label for="project-name">Display name (optional)</label><input id="project-name" placeholder="My project" maxlength="80">
+      <p>Choose the folder where Codex will work.</p>
+      <div class="dialog-actions"><button type="button" data-close="project-dialog">Cancel</button><button type="submit" class="primary">Add workspace</button></div>
+    </form>
+  </dialog>
+  <dialog id="schedule-dialog">
+    <form id="schedule-form">
+      <h2>Schedule a task</h2>
+      <label for="task-project">Project</label><select id="task-project" required></select>
+      <label for="task-title">Task name</label><input id="task-title" maxlength="80" required placeholder="Review today's progress">
+      <label for="task-prompt">Instructions for Codex</label><textarea id="task-prompt" rows="4" maxlength="4000" required placeholder="Describe the work"></textarea>
+      <label for="task-start">Start (your local time)</label><input id="task-start" type="datetime-local" required>
+      <label for="task-repeat">Repeat</label><select id="task-repeat"><option value="0">Once</option><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option><option value="1440">Every 24 hours</option><option value="10080">Every 7 days</option></select>
+      <label for="task-mode">Agent access</label><select id="task-mode"><option value="read">Read &amp; analyze</option><option value="edit">Workspace edits</option></select>
+      <div class="dialog-actions"><button type="button" data-close="schedule-dialog">Cancel</button><button type="submit" class="primary">Create schedule</button></div>
+    </form>
+  </dialog>
+  <dialog id="session-dialog">
+    <form id="session-form">
+      <h2>New Codex session</h2>
+      <label><input type="radio" name="mode" value="read" checked> Read &amp; analyze</label><p>Inspect files, answer questions and review work.</p>
+      <label><input type="radio" name="mode" value="edit"> Workspace edits</label><p>Allow Codex to edit files in the selected workspace.</p>
+      <div class="dialog-actions"><button type="button" data-close="session-dialog">Cancel</button><button type="submit" class="primary">Create session</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

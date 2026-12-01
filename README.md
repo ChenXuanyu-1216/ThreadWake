@@ -4,6 +4,8 @@ Threadwake runs a local Codex automation hub on your computer. A rule assigns in
 
 Previously named RunLedger. Existing installations can use either CLI filename and keep their history in `~/.runledger/`. The original `RUNLEDGER_CODEX` and `RUNLEDGER_LOOP_HOME` environment variables also work.
 
+Open [Threadwake Workspace](README-WORKSPACE.md) to work across local projects in your browser, schedule Codex tasks and link GitHub checkouts.
+
 ## Start the loop on Windows
 
 Open PowerShell in this repository. You need Python 3.10+, Node.js 24+, Git and a signed-in Codex CLI. The engine ships in the repository. Run the following in your normal Windows login session.
