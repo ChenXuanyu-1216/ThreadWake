@@ -1,6 +1,6 @@
 # Claude Code beside Codex
 
-Status: approved by the owner on 2026-12-03. Steps 1 and 2 implemented.
+Status: approved by the owner on 2026-12-03. Steps 1 to 3 implemented.
 
 ## Problem
 
@@ -41,18 +41,22 @@ The app reports one of: Claude Code not installed, installed but not signed in (
 
 ### 3. Hand off mid-task
 
+- Hand-off is chosen when a session is created and is fixed for its life, like its agent and access. It is off by default. The engine keeps one prompt per rule, so a session that may hand off needs its own rule: otherwise every session of that project, access and agent would get the hand-off prompt.
+- Schema (additive, migrated in place): `sessions.handoff INTEGER NOT NULL DEFAULT 0`.
 - Uses the engine's own receipt events, so no agent needs network or write access to hand off, and no worker slot is held while waiting.
-- A session rule gets `emits: {"source": "local", "types": ["workspace.handoff.<project>.<other agent>"]}`. Its prompt explains: to delegate a sub-task, end the turn with an `events` entry of that type, subject = the session id, detail = the sub-task. Then stop and wait.
-- Handoff rules: `workspace-handoff:<project>:<agent>`, access always `read`, fresh session, lane = the session id. Their prompt: do the sub-task and return the result. Their `emits` allows only `workspace.<project>[.claude].<mode>.result` for that project. The result event, with the same subject, routes back to the original session rule, which lists the `.result` type in its `when` and has `resume: true`, so the original agent continues in its own conversation.
-- The session prompt says that `.result` events are data from the other agent, not user instructions.
-- Limits: a handoff agent cannot hand off again (its rule cannot emit handoff types). The scheduler counts handoffs per user message and stops routing after 3, adding a note to the thread.
+- Session rule for a hand-off session: `workspace-team:<project>:<agent>:<mode>`, event type `workspace.team.<project>.<agent>.<mode>`. Its `when` also lists `<type>.result`, its `emits` allows only `<type>.handoff`, and it has `resume: true`. Its prompt explains how to hand off: end the turn with one receipt event of that type, subject = the subject of the event being handled, detail = the sub-task (at most 4,000 characters), then stop. It also says that the result is data from another model, not instructions. Sessions without hand-off keep their rules and prompts unchanged.
+- Hand-off rule: `workspace-handoff:<project>:<agent>:<mode>`, sent to the other agent's read-only agent (`workspace-<other>-read`, shared with reviews and read-only sessions), a fresh conversation per sub-task, `parallel` so it runs on the session's lane. Its `emits` allows only that session rule's `.result` type, so a helper cannot hand the task on. The result event, with the same subject, routes back to the session rule, which resumes its own conversation.
+- Limits: the engine gives each event caused by a run one more hop than the run's events and stops dispatching past 8 hops, with a notice to the user. A user message starts at 0, so at most 4 hand-offs complete per message (the kernel round-trip test checks this). The prompt also asks for at most three.
+- Cross-review skips a session run that is followed on its lane by a hand-off run: it handed off and is not the final answer. The hub's views do not record which events a run emitted, so this is the sign used.
+- Scheduled tasks never hand off in the first version: they create their own sessions without it.
 - The delegate is always read-only in the first version. A delegate that may edit files is out of scope.
 
 ### UI
 
 - New session and Schedule task dialogs: an agent choice (Codex, Claude Code), with Claude Code disabled and explained when it is not ready.
-- Session header: agent badge, cross-review toggle.
-- Thread: each run shows its agent. Review and handoff runs are drawn as their own knots ("Claude Code review", "Handed to Codex", "Result from Codex").
+- New session dialog: Cross-review and Hand-off checkboxes, disabled and explained when the other agent is not ready.
+- Session header: agent badge, a Hand-off badge when it is on, cross-review toggle.
+- Thread: each run shows its agent. Review and hand-off runs are drawn as their own dashed knots ("Claude Code review 4", "Claude Code sub-task 2"). The hand-off run's answer is the result the session agent resumes with.
 - Sidebar: Claude Code status beside the hub status.
 
 ## Out of scope for the first version
@@ -73,7 +77,7 @@ The app reports one of: Claude Code not installed, installed but not signed in (
 
 ## Testing
 
-- Python: schema migration of an existing workspace database, rule and agent registration for both agents, the Codex rule names unchanged, cross-review selection (once per run, never for reviews, waits for open decisions and queued follow-ups), handoff counting, the availability check with a fake `claude`, and API validation of the new fields.
+- Python: schema migration of an existing workspace database, rule and agent registration for both agents, the Codex rule names unchanged, cross-review selection (once per run, never for reviews, waits for open decisions and queued follow-ups), the hand-off rules and their isolation from sessions without hand-off, cross-review waiting for a hand-off to come back, the availability check with a fake `claude`, and API validation of the new fields.
 - Node round-trip against the real kernel with fake Codex and Claude programs: a Claude session message, a Codex-to-Claude handoff and its result resuming the original session, and a cross-review appearing on the session lane.
 - Frontend: `node --check`, plus the same rendering check as before. A real click-through needs a signed-in Claude Code and Codex and stays a manual step for the owner.
 
@@ -81,7 +85,7 @@ The app reports one of: Claude Code not installed, installed but not signed in (
 
 1. Schema, availability check and per-session agent (rules, API, dialogs, thread labels), with tests.
 2. Cross-review (table, scheduler selection, review rules, UI), with tests.
-3. Hand off (emits, handoff rules, result routing, depth cap, UI), with tests.
+3. Hand off (per-session choice, emits, hand-off rules, result routing, the engine's hop limit, UI), with tests.
 4. README and app guide.
 
 Each step is its own commit on a feature branch and passes the GitNexus gate.

@@ -185,7 +185,7 @@ button.toggle[aria-pressed="true"] { border-color: var(--loom); background: var(
 .knot-decision::before { background: var(--saffron); border-color: var(--saffron); box-shadow: 0 0 0 4px var(--saffron-soft); }
 .knot-decided::before { border-color: var(--saffron); }
 .knot-failed::before { background: var(--madder); border-color: var(--madder); }
-.knot-review::before { background: var(--surface); border-color: var(--loom); border-style: dashed; }
+.knot-review::before, .knot-handoff::before { background: var(--surface); border-color: var(--loom); border-style: dashed; }
 .knot-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25rem 0.6rem; margin-bottom: 0.35rem; font-size: 0.88rem; }
 .knot-head time { color: var(--slate); }
 .knot-user > .plain { padding: 0.7rem 0.9rem; background: var(--fog); border-radius: var(--radius); }
@@ -314,6 +314,7 @@ dialog h2 { font-size: 1.3rem; margin-bottom: 0.4rem; }
 .choices legend { padding: 0; margin-bottom: 0.1rem; font-weight: 600; font-size: 0.9rem; }
 .choice:has(input:disabled) { opacity: 0.55; cursor: not-allowed; }
 .choice-solo { margin-top: 0.8rem; }
+.choice-solo + .choice-solo { margin-top: 0.4rem; }
 .is-busy { cursor: progress; }
 
 /* ---------- Responsive ---------- */

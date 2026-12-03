@@ -11,7 +11,7 @@ from pathlib import Path
 import sqlite3
 
 from ..hub.evidence import read_turns
-from .dispatch import AGENTS, event_type, other_agent, review_event_type, review_rule_name, rule_name
+from .dispatch import AGENTS, handoff_rule_name, other_agent, review_event_type, review_rule_name, session_event, session_rule
 from .store import Workspace
 
 # The hub refuses an event whose detail is longer than this, and with it the scheduler's whole receipt.
@@ -80,11 +80,17 @@ def reviews(db, facts, hub, stamp):
             routed = review_rule_name(row["project"], other_agent(row["agent"])) in json.loads(event[0] or "[]")
             db.execute("UPDATE cross_reviews SET state=? WHERE run=?", ("sent" if routed else "failed", row["run"]))
     for session in db.execute("SELECT * FROM sessions WHERE cross_review=1").fetchall():
-        rule = rule_name(session["project"], session["mode"], session["agent"])
+        rule = session_rule(session)
         # Only the session's own rule: a review never triggers another review.
-        latest = facts.execute("SELECT id,state,summary FROM runs WHERE rule=? AND lane=? ORDER BY id DESC LIMIT 1",
+        latest = facts.execute("SELECT id,state FROM runs WHERE rule=? AND lane=? ORDER BY id DESC LIMIT 1",
                                (rule, session["id"])).fetchone()
         if not latest or latest[1] != "done":
+            continue
+        # A run followed by a hand-off on its lane handed a sub-task off and is not the final answer: the run that
+        # resumes with the result is. The hub's views do not say which events a run emitted, so this is the sign.
+        helper = handoff_rule_name(session["project"], session["mode"], session["agent"])
+        if session["handoff"] and facts.execute("SELECT 1 FROM runs WHERE rule=? AND lane=? AND id>?",
+                                                (helper, session["id"], latest[0])).fetchone():
             continue
         if facts.execute("SELECT 1 FROM cards WHERE rule=? AND lane=? AND state='open'", (rule, session["id"])).fetchone():
             continue
@@ -114,13 +120,13 @@ def collect(work, hub, instant=None):
         with closing(work.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             pending = db.execute(
-                """SELECT messages.id,sessions.project,sessions.mode,sessions.agent,schedule_outbox.schedule
+                """SELECT messages.id,sessions.project,sessions.mode,sessions.agent,sessions.handoff,schedule_outbox.schedule
                    FROM schedule_outbox JOIN messages ON messages.id=schedule_outbox.message
                    JOIN sessions ON sessions.id=messages.session WHERE messages.state='pending'""").fetchall()
             for row in pending:
                 event = facts.execute("SELECT id,routed,paused FROM events WHERE source='local' AND key=?", (row["id"],)).fetchone()
                 if event:
-                    rule = rule_name(row["project"], row["mode"], row["agent"])
+                    rule = session_rule(row)
                     error = None
                     if rule in json.loads(event[2] or "[]"):
                         error = "The project rule was paused. Resume the rule, then choose Run now in Tasks."
@@ -147,11 +153,12 @@ def collect(work, hub, instant=None):
             review_events = reviews(db, facts, hub, stamp)
             # Twenty 4,000-character prompts fit in 1 MiB even at twelve ASCII bytes per code point.
             pending = db.execute(
-                """SELECT messages.id,messages.prompt,messages.session,sessions.project,sessions.mode,sessions.agent
+                """SELECT messages.id,messages.prompt,messages.session,sessions.project,sessions.mode,sessions.agent,
+                          sessions.handoff
                    FROM schedule_outbox JOIN messages ON messages.id=schedule_outbox.message
                    JOIN sessions ON sessions.id=messages.session WHERE messages.state='pending'
                    ORDER BY messages.created, messages.rowid LIMIT 20""").fetchall()
-            return [{"id": row["id"], "type": event_type(row["project"], row["mode"], row["agent"]), "subject": row["session"],
+            return [{"id": row["id"], "type": session_event(row), "subject": row["session"],
                      "summary": "Scheduled workspace message", "detail": row["prompt"]} for row in pending] + review_events
 
 

@@ -53,7 +53,7 @@ function renderLists() {
     : h("p", { class: "meta pad" }, "No projects yet."));
   const sessions = app.model.sessions.filter((row) => row.project === projectId);
   clear($("session-list"), sessions.length ? sessions.map((item) =>
-    pick(item.title, `${agentName(item.agent)}, ${item.mode === "edit" ? "edits files" : "read only"}`, item.id === sessionId,
+    pick(item.title, `${agentName(item.agent)}, ${item.mode === "edit" ? "edits files" : "read only"}${item.handoff ? ", hand-off" : ""}`, item.id === sessionId,
       () => openSession(projectId, item.id)))
     : h("p", { class: "meta pad" }, projectId ? "No sessions in this project." : ""));
 }
@@ -69,6 +69,8 @@ function renderHeader() {
   $("agent-badge").textContent = agentName(current?.agent);
   const toggle = $("cross-review-toggle");
   const reviewer = current?.agent === "claude" ? "codex" : "claude";
+  $("handoff-badge").hidden = !current?.handoff;
+  $("handoff-badge").title = `${agentName(current?.agent)} may pass sub-tasks to ${agentName(reviewer)}, which answers read-only.`;
   toggle.hidden = !current;
   toggle.setAttribute("aria-pressed", String(Boolean(current?.cross_review)));
   toggle.textContent = current?.cross_review ? "Cross-review on" : "Cross-review off";
@@ -116,6 +118,12 @@ function sessionNotes() {
   if (box.disabled) box.checked = false;
   $("cross-review-note").textContent = box.disabled ? `${agentName(reviewer)} is not available: ${claudeStatus().message}`
     : `When ${agentName(form.agent.value)} finishes, ${agentName(reviewer)} checks the answer read-only. This uses more tokens.`;
+  const handoff = $("handoff-new");
+  handoff.disabled = box.disabled;
+  if (handoff.disabled) handoff.checked = false;
+  $("handoff-note").textContent = handoff.disabled ? `${agentName(reviewer)} is not available: ${claudeStatus().message}`
+    : `${agentName(form.agent.value)} may pass a sub-task to ${agentName(reviewer)}, which answers read-only. ` +
+      "Fixed for this session. This uses more tokens.";
 }
 
 function renderThread() {
@@ -150,10 +158,11 @@ function renderThread() {
     if (kind === "run") {
       const active = row.state === "claimed" || row.state === "queued";
       const review = row.kind === "review";
+      const handoff = row.kind === "handoff";
       const content = row.answer ? markdown(row.answer)
         : h("p", { class: "plain muted" }, row.summary || row.error || (row.state === "claimed" ? "Working on it." : "Waiting for a worker."));
-      return knot(active ? "active" : row.state === "failed" ? "failed" : review ? "review" : "run",
-        [h("strong", {}, `${agentName(row.agent)} ${review ? "review" : "run"} ${row.id}`), time(row.created_at), stateBadge(row.state)],
+      return knot(active ? "active" : row.state === "failed" ? "failed" : review ? "review" : handoff ? "handoff" : "run",
+        [h("strong", {}, `${agentName(row.agent)} ${review ? "review" : handoff ? "sub-task" : "run"} ${row.id}`), time(row.created_at), stateBadge(row.state)],
         content,
         [commandsBlock(row.commands), active ? button("Stop run", () => perform("/api/stop", { run: row.id }), { class: "small" }) : null]);
     }
@@ -268,6 +277,6 @@ export function setup() {
     const form = new FormData(event.target);
     $("session-dialog").close();
     perform("/api/sessions", { project: projectId, mode: form.get("mode"), agent: form.get("agent"),
-      cross_review: $("cross-review-new").checked }, (result) => openSession(projectId, result.id));
+      cross_review: $("cross-review-new").checked, handoff: $("handoff-new").checked }, (result) => openSession(projectId, result.id));
   });
 }

@@ -11,8 +11,8 @@ import uuid
 from ..github.account import repo_for
 from ..hub.evidence import read_turns
 from ..paths import profile, workspace_db
-from .dispatch import (check_agent, dispatch, ensure_review_rule, ensure_rule, ensure_scheduler, other_agent,
-                       review_rule_name, rule_name)
+from .dispatch import (check_agent, dispatch, ensure_review_rule, ensure_rule, ensure_scheduler, handoff_rule_name,
+                       other_agent, review_rule_name, session_rule)
 
 
 def now():
@@ -66,6 +66,8 @@ class Workspace:
                 db.execute("ALTER TABLE sessions ADD COLUMN agent TEXT NOT NULL DEFAULT 'codex'")
             if "cross_review" not in columns:
                 db.execute("ALTER TABLE sessions ADD COLUMN cross_review INTEGER NOT NULL DEFAULT 0")
+            if "handoff" not in columns:
+                db.execute("ALTER TABLE sessions ADD COLUMN handoff INTEGER NOT NULL DEFAULT 0")
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
@@ -98,17 +100,20 @@ class Workspace:
                           ON CONFLICT(path) DO UPDATE SET github_repo=excluded.github_repo""", project)
             return dict(db.execute("SELECT * FROM projects WHERE path=?", (str(folder),)).fetchone())
 
-    def add_session(self, project, mode, agent="codex", cross_review=False):
+    def add_session(self, project, mode, agent="codex", cross_review=False, handoff=False):
+        """Agent, access and hand-off are fixed for the life of a session: each picks the rule that resumes it."""
         if mode not in {"read", "edit"}:
             raise ValueError("Choose read or edit access.")
         if type(cross_review) is not bool:
             raise ValueError("Turn cross-review on or off.")
+        if type(handoff) is not bool:
+            raise ValueError("Turn hand-off on or off.")
         session = {"id": identifier(), "project": project, "title": "New session", "mode": mode, "created": now(),
-                   "agent": check_agent(agent), "cross_review": int(cross_review)}
+                   "agent": check_agent(agent), "cross_review": int(cross_review), "handoff": int(handoff)}
         with closing(self.connect()) as db, db:
             self.find(db, "projects", project)
-            db.execute("""INSERT INTO sessions(id,project,title,mode,created,agent,cross_review)
-                          VALUES(:id,:project,:title,:mode,:created,:agent,:cross_review)""", session)
+            db.execute("""INSERT INTO sessions(id,project,title,mode,created,agent,cross_review,handoff)
+                          VALUES(:id,:project,:title,:mode,:created,:agent,:cross_review,:handoff)""", session)
         return session
 
     def set_cross_review(self, session_id, enabled):
@@ -222,10 +227,12 @@ class Workspace:
             try:
                 with closing(sqlite3.connect(hub_path.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
                     db.row_factory = sqlite3.Row
-                    # The session's own rule, and the other agent's reviews of it on the same lane.
-                    reviewer = other_agent(session["agent"])
-                    rules = {rule_name(project["id"], session["mode"], session["agent"]): (session["agent"], "run"),
-                             review_rule_name(project["id"], reviewer): (reviewer, "review")}
+                    # The session's own rule, and the other agent's reviews and sub-tasks for it on the same lane.
+                    helper = other_agent(session["agent"])
+                    rules = {session_rule(session): (session["agent"], "run"),
+                             review_rule_name(project["id"], helper): (helper, "review")}
+                    if session["handoff"]:
+                        rules[handoff_rule_name(project["id"], session["mode"], session["agent"])] = (helper, "handoff")
                     marks = ",".join("?" * len(rules))
                     runs = [dict(row) for row in db.execute(
                         f"""SELECT id,rule,state,summary,error,created_at,finished_at,session,usage

@@ -48,7 +48,7 @@
               <h1 id="session-title">Start working</h1>
               <p id="session-meta" class="meta"></p>
             </div>
-            <span class="badges"><span id="agent-badge" class="access agent" hidden></span><span id="access" class="access" hidden></span><button type="button" id="cross-review-toggle" class="small toggle" aria-pressed="false" hidden>Cross-review</button></span>
+            <span class="badges"><span id="agent-badge" class="access agent" hidden></span><span id="access" class="access" hidden></span><span id="handoff-badge" class="access agent" hidden>Hand-off</span><button type="button" id="cross-review-toggle" class="small toggle" aria-pressed="false" hidden>Cross-review</button></span>
           </header>
           <ol id="thread" class="thread" aria-live="polite"></ol>
           <form id="composer" class="composer">
@@ -155,6 +155,7 @@
         <label class="choice"><input type="radio" name="mode" value="edit"><span><strong>Edit files</strong><small>The agent may change files in this project.</small></span></label>
       </fieldset>
       <label class="choice choice-solo"><input type="checkbox" id="cross-review-new"><span><strong>Cross-review</strong><small id="cross-review-note">When the agent finishes, the other agent checks the answer read-only.</small></span></label>
+      <label class="choice choice-solo"><input type="checkbox" id="handoff-new"><span><strong>Hand-off</strong><small id="handoff-note">The agent may pass a sub-task to the other agent, which answers read-only. Fixed for this session.</small></span></label>
       <p class="meta" id="claude-edit-note" hidden>Claude Code edits files, but runs only the shell commands you have allowed in your own Claude Code settings. It may not be able to run your tests.</p>
       <div class="dialog-actions"><button type="button" data-close="session-dialog">Cancel</button><button type="submit" class="primary">Start session</button></div>
     </form>
