@@ -4,11 +4,13 @@ Threadwake runs a local Codex automation hub on your computer. A rule assigns in
 
 Previously named RunLedger. Existing installations can use either CLI filename and keep their history in `~/.runledger/`. The original `RUNLEDGER_CODEX` and `RUNLEDGER_LOOP_HOME` environment variables also work.
 
-Open [Threadwake Workspace](README-WORKSPACE.md) to work across local projects in your browser, schedule Codex tasks and link GitHub checkouts.
+Threadwake 2.0 has one browser app for everything: Codex sessions in your local projects, scheduled tasks, automatic PR reviews, run history and GitHub checkouts. See [the app guide](README-WORKSPACE.md). Earlier releases had a separate dashboard and a Tk workbench. Both now open pages of this app, and your existing profile, databases and rules keep working.
 
 ## Start the loop on Windows
 
-For the desktop workbench, double-click `Threadwake-Workbench.pyw` in File Explorer. It uses Tk, included with the standard Windows Python installer. If the hub is offline, click **Start background service**. This starts the hub and registers it for future Windows sign-ins. Once you see **Hub online**, enter a public GitHub repository in `owner/repo` form and click **Enable PR reviews**. **Poll now** runs the first check. Use the repository selector to view reviews and polls for another registered repository. **Show details** opens the latest action result or connection error. The **Decisions**, **Reviews** and **Polls** tabs update every 15 seconds while the window is open. You can close the workbench and PowerShell after starting the login service. Scheduled polling runs while the computer is awake and your Windows account is signed in.
+Double-click `Threadwake-Workspace.pyw` in File Explorer to open the app at `http://127.0.0.1:8766/`. If the sidebar says **Hub stopped**, choose **Start hub**. This starts the hub and registers it for future Windows sign-ins. To review pull requests, open **PR reviews**, enter a public repository as `owner/name` and choose **Enable PR reviews**. **Check now** runs the first check. Open decisions appear on that page and under **Waiting for you** in Sessions. `Threadwake-Workbench.pyw` opens the same app on the PR reviews page. You can close the browser tab. Scheduled checks and tasks keep running while the computer is awake and your Windows account is signed in.
+
+From a terminal, `python threadwake.py app` opens the app. Add `--port N` or `--no-browser` if needed.
 
 Open PowerShell in this repository. You need Python 3.10+, Node.js 24+, Git and a signed-in Codex CLI. The engine ships in the repository. Run the following in your normal Windows login session.
 
@@ -82,11 +84,12 @@ Keep that terminal open and use a second terminal for `loop try` or `loop run pr
 
 | Component | Location | Purpose |
 | --- | --- | --- |
-| Threadwake integration | `autoloop/` | Configures the local review rule, launches the engine and reads worker evidence |
+| Threadwake package | `threadwake/` | `hub/` engine and rules, `ledger/` direct runs, `github/` PR workflow, `workspace/` sessions and schedules, `web/` the app |
 | Agent Autoloop v1.10.1 | `vendor/agent-autoloop/` | Event routing and scheduling in `kernel/`, Windows hosting in `host/`, agent execution in `worker/`, adapters in `plugins/` |
 | Private loop profile | `~/.runledger/autoloop/` | Rules, hub database, credentials and worker output. Override with `THREADWAKE_LOOP_HOME` in every terminal |
-| Direct Codex runs | `ledger/` and `~/.runledger/runs.db` | On-demand runs, parent threads, command results and before/after Git evidence |
-| Dashboard | `runledger_dashboard.py` and `dashboard/` | Browse direct runs. Loop history is available through `loop runs` and `loop why` |
+| Direct Codex runs | `threadwake/ledger/` and `~/.runledger/runs.db` | On-demand runs, parent threads, command results and before/after Git evidence |
+| App | `threadwake/web/` | One loopback-only browser app (port 8766). Loop history is also available through `loop runs` and `loop why` |
+| Compatibility shims | `threadwake.py`, `runledger.py`, `autoloop/github_poll.py`, `workspace/scheduler.py` | Paths referenced by existing hub rules. `loop start` and the app upgrade such rules automatically |
 
 The default hub listens on `127.0.0.1:3361`. The initial rules accept the local trial and project review. To trigger a review from another local tool, call `python threadwake.py loop emit project.review --id <unique-event-id>`. Reuse the same ID when retrying the same event. Schedules and additional event sources can be added in the profile's `rules.json`. Run `python threadwake.py loop engine-help` for the engine commands. The loop and direct ledger have independent run IDs. Worker logs used by `loop evidence` are subject to upstream cleanup after 14 days.
 
@@ -106,33 +109,18 @@ python threadwake.py resume 1 "Which test would you run first, and why?"
 
 Use the actual run ID printed by the first command. If Codex is installed outside PATH, set `$env:THREADWAKE_CODEX` to the full path to the executable. Calls use the CLI's existing authentication and consume your account's usual Codex allowance. A normal run requests read-only access. Add `--edit` to the run command to request workspace edits. A follow-up inherits its parent's folder and access mode.
 
-## Dashboard
+## Run history
 
-Browse saved runs in a local web page: searchable history on the left, the selected run's answer, commands, exit codes, file changes and usage on the right. It uses only the Python standard library. From PowerShell in the project folder:
+The app's **Run history** page lists saved runs on the left, with search and a status filter. On the right it shows the selected run's answer, commands, exit codes, file changes and usage. To open it directly on a specific database:
 
 ```powershell
 python threadwake.py dashboard
+python threadwake.py dashboard --db "D:\path	ouns.db" --port 8780
 ```
 
-This reads the default database (`~/.runledger/runs.db`), serves the page at `http://127.0.0.1:8765/` and opens it in your browser. Press `Ctrl+C` in PowerShell to stop it.
+`dashboard` reads `~/.runledger/runs.db` by default and serves the app on port 8765 with the History page open. `--db` works before or after `dashboard`, and `--no-browser` prints the URL only. The server listens on 127.0.0.1 only. A non-loopback `--host` is refused, because the page controls your agents.
 
-Choose a database with either form:
-
-```powershell
-python threadwake.py dashboard --db "D:\path\to\runs.db"
-python threadwake.py --db "D:\path\to\runs.db" dashboard
-```
-
-Other options:
-
-| Option | Default | Purpose |
-| --- | --- | --- |
-| `--db PATH` | `~/.runledger/runs.db` | Database to read. A `--db` after `dashboard` overrides one before it. |
-| `--port N` | `8765` | Use another port if 8765 is taken, for example `--port 8780`. |
-| `--host ADDR` | `127.0.0.1` | Keep the default. Any other address can expose your prompts and answers to other machines. |
-| `--no-browser` | off | Print the URL without opening a browser. |
-
-The dashboard is read-only. It opens SQLite in read-only mode on every request, and never creates, migrates or changes the database. If the file does not exist yet, the page shows setup steps. Record a run with `python threadwake.py run ...`, then press Refresh. Starting runs and resuming threads stay in the CLI. Stored `created` values come from SQLite's `CURRENT_TIMESTAMP`, so they are UTC. The page shows them unchanged with a `UTC` label and your local time beside them. All stored text is rendered as untrusted: no HTML is interpreted, and only `http`, `https` and `mailto` links are clickable. Windows paths in answers stay as readable text.
+History is read-only. SQLite is opened in read-only mode on every request, and the database is never created, migrated or changed. If the file does not exist yet, the page shows setup steps. Stored `created` values are UTC and the page shows them in your local time with the UTC value beside it. All stored text is rendered as text, and only `http`, `https` and `mailto` links are clickable.
 
 ## How it works
 
@@ -144,11 +132,19 @@ A completed run indicates that the CLI exited successfully with a completed answ
 
 ## Verification
 
-`python -m unittest -v` uses a fixture subprocess and real temporary Git repositories to check run retrieval, follow-up arguments, interrupted output, failed command evidence, and pre-existing changes. The first-run commands above also give you a live read-only smoke test. `test_dashboard.py` runs the dashboard server against temporary fixture databases. It covers missing databases and records, search, status filters, pagination, read-only access and stored HTML-like text.
+```powershell
+python -m unittest discover -s tests -t . -v
+```
 
-To try the dashboard on demo data without touching your history:
+The suite uses fixture subprocesses, real temporary Git repositories and the real hub kernel through Node round-trip tests. It covers run retrieval and evidence, rules setup and migration, the GitHub poller, scheduled dispatch, the app's security checks, the read-only History API and the PR reviews API.
+
+To try Run history on demo data without touching your history:
 
 ```powershell
-python -c "import test_dashboard; test_dashboard.make_fixture(r'$env:TEMP\threadwake-demo.db')"
-python threadwake.py dashboard --db "$env:TEMP\threadwake-demo.db"
+python -c "from tests.test_history import make_fixture; make_fixture(r'$env:TEMP	hreadwake-demo.db')"
+python threadwake.py dashboard --db "$env:TEMP	hreadwake-demo.db"
 ```
+
+## Contributing
+
+Read [AGENTS.md](AGENTS.md) first. Every commit passes the GitNexus screening gate (`python scripts/gitnexus_gate.py`, run by `.githooks/pre-commit` after `git config core.hooksPath .githooks`).

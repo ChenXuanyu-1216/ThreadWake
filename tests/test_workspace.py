@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 from threadwake.workspace.dispatch import event_type, register_rule, rule_name
 from threadwake.workspace.store import Workspace
+from threadwake.web.api import Api
 from threadwake.web.server import Handler
 
 
@@ -96,7 +97,8 @@ class WorkspaceTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             work = Workspace(Path(directory) / "workspace.db")
-            server = SimpleNamespace(workspace=work, token="test-token", origin="http://127.0.0.1:8766")
+            server = SimpleNamespace(workspace=work, token="test-token", origin="http://127.0.0.1:8766", assets={},
+                                     api=Api(work, Path(directory) / "runs.db", lambda: None))
             body = json.dumps({"path": directory}).encode()
 
             def request(origin, token):

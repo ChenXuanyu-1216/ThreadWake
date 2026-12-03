@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ..paths import GITHUB_DATA, ROOT, profile
 from .engine import engine
-from .evidence import read_turns
+from .evidence import answers, read_turns
 from .rules import migrate, setup
 
 
@@ -19,14 +19,6 @@ USAGE = """python threadwake.py loop <command>
   evidence ID                        Show Codex commands across attempts
   service remove                     Stop and remove the login service
   engine-help                        List upstream commands"""
-
-
-def report(run):
-    turns = read_turns(profile(), run, include_answer=True)["turns"]
-    answers = [turn for turn in turns if turn["answer"]]
-    if not answers:
-        raise ValueError("No completed Codex answers retained for this run.")
-    return answers
 
 
 def github(args):
@@ -44,7 +36,7 @@ def github(args):
     sub.add_parser("report", help="read completed review answers from local worker logs").add_argument("run", type=int)
     options = parser.parse_args(args)
     if options.action == "report":
-        for turn in report(options.run):
+        for turn in answers(profile(), options.run):
             print(f"Run {options.run}, attempt {turn['attempt']}, turn {turn['turn']}\n{turn['answer']}\n")
         return 0
     poll_name, review_name = rule_names(options.repo)

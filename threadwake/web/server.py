@@ -1,40 +1,70 @@
-"""Loopback-only HTTP server for the Threadwake app."""
+"""Loopback-only HTTP server for the Threadwake app.
+
+Security model: the server binds 127.0.0.1, rejects foreign Host headers (DNS rebinding),
+requires a per-launch token on every API call and a same-origin Origin on writes, and
+serves a strict Content-Security-Policy. Stored and remote text is rendered as text.
+"""
 import argparse
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import secrets
+import sqlite3
 import subprocess
-import threading
-from urllib.parse import parse_qs, quote, urlsplit
+import sys
+from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
-from ..github import account as github
-from ..hub.client import hub_call
-from ..hub.engine import run_loop
 from ..hub.rules import migrate
-from ..workspace.dispatch import SCHEDULER
+from ..ledger.history import HistoryError
+from ..paths import runs_db
 from ..workspace.store import Workspace
+from .api import Api
 
 
 STATIC = Path(__file__).with_name("static")
-ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-          "/styles.css": ("styles.css", "text/css")}
+MEDIA = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
+PAGES = ("sessions", "tasks", "reviews", "history", "github")
+LOOPBACK = {"127.0.0.1", "localhost"}
+HEADERS = {
+    "Content-Security-Policy": ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+                                "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Cache-Control": "no-store",
+}
+
+
+def assets():
+    """Map URL paths to static files once, so no request path ever reaches the filesystem."""
+    found = {"/": STATIC / "index.html"}
+    for path in STATIC.rglob("*"):
+        if path.is_file() and path.suffix in MEDIA and path.name != "index.html":
+            found["/" + path.relative_to(STATIC).as_posix()] = path
+    return found
 
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    # On Windows SO_REUSEADDR lets a second server silently share a busy port.
+    allow_reuse_address = sys.platform != "win32"
 
-    def __init__(self, port, workspace):
+    def __init__(self, port, workspace, history_db=None):
         super().__init__(("127.0.0.1", port), Handler)
         self.workspace = workspace
         self.token = secrets.token_urlsafe(32)
         self.origin = f"http://127.0.0.1:{self.server_port}"
-        self.start_lock = threading.Lock()
+        self.assets = assets()
+        self.api = Api(workspace, Path(history_db or runs_db()), self.shutdown)
 
 
 class Handler(BaseHTTPRequestHandler):
+    server_version = "Threadwake"
+    sys_version = ""
+
     def log_message(self, *_args):
         pass
 
@@ -44,39 +74,48 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.handle_request("POST")
 
-    def respond(self, status, body, content_type):
+    def not_allowed(self):
+        self.json(405, {"error": "Method not allowed."}, {"Allow": "GET, POST"})
+
+    do_PUT = do_PATCH = do_DELETE = do_HEAD = not_allowed
+
+    def respond(self, status, body, content_type, extra=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy",
-                         "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+        for name, value in {**HEADERS, **(extra or {})}.items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
-    def json(self, status, value):
-        self.respond(status, json.dumps(value, ensure_ascii=True).encode("utf-8"), "application/json")
+    def json(self, status, value, extra=None):
+        # Escaping "<" keeps stored HTML-like text inert even if the JSON is misinterpreted.
+        text = json.dumps(value, ensure_ascii=True).replace("<", "\\u003c")
+        self.respond(status, text.encode("ascii"), "application/json", extra)
 
     def handle_request(self, method):
-        if self.headers.get("Host") != urlsplit(self.server.origin).netloc:
-            self.json(403, {"error": "Invalid local host."})
+        server = self.server
+        if self.headers.get("Host") != urlsplit(server.origin).netloc:
+            self.json(421, {"error": "Unexpected Host header."})
             return
-        path = urlsplit(self.path).path
-        if method == "GET" and path in ASSETS:
-            filename, media = ASSETS[path]
-            content = (STATIC / filename).read_bytes()
-            if path == "/":
-                content = content.replace(b"__WORKSPACE_TOKEN__", self.server.token.encode())
-            self.respond(200, content, media)
+        url = urlsplit(self.path)
+        if method == "GET" and url.path in server.assets:
+            file = server.assets[url.path]
+            content = file.read_bytes()
+            if url.path == "/":
+                content = content.replace(b"__THREADWAKE_TOKEN__", server.token.encode())
+            self.respond(200, content, MEDIA[file.suffix])
             return
-        if method == "GET" and path == "/health":
-            self.json(200, {"app": "threadwake-workspace"})
+        if method == "GET" and url.path == "/health":
+            self.json(200, {"app": "threadwake"})
             return
-        if self.headers.get("X-Threadwake-Token") != self.server.token:
-            self.json(403, {"error": "Open the workspace from its own local page."})
+        if not url.path.startswith("/api/"):
+            self.json(404, {"error": "No such page."})
             return
-        if method == "POST" and self.headers.get("Origin") != self.server.origin:
+        if self.headers.get("X-Threadwake-Token") != server.token:
+            self.json(403, {"error": "Open Threadwake from its own local page."})
+            return
+        if method == "POST" and self.headers.get("Origin") != server.origin:
             self.json(403, {"error": "Invalid request origin."})
             return
         try:
@@ -90,104 +129,68 @@ class Handler(BaseHTTPRequestHandler):
                 data = json.loads(self.rfile.read(length))
                 if not isinstance(data, dict):
                     raise ValueError("Expected a JSON object.")
-            result = self.action(method, path, data)
-            self.json(200, result)
+            query = {key: values[0] for key, values in parse_qs(url.query).items()}
+            self.json(200, server.api.handle(method, url.path, query, data))
+        except HistoryError as exc:
+            self.json(exc.status, {"error": exc.message, "code": exc.code})
+        except sqlite3.Error as exc:
+            self.json(500, {"error": f"Database error: {exc}", "code": "database_error"})
         except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             self.json(400, {"error": str(exc) or "Request failed."})
 
-    def action(self, method, path, data):
-        workspace = self.server.workspace
-        if method == "GET":
-            if path == "/api/overview":
-                result = workspace.overview()
-                try:
-                    state = hub_call("/v1/state")
-                    result["hub"] = {"online": True, "cards": state["cards"], "lines": state["lines"],
-                                     "runs": state["runs"], "agents": state["agents"]}
-                except (ValueError, OSError, KeyError) as exc:
-                    result["hub"] = {"online": False, "error": str(exc)}
-                return result
-            if path == "/api/session":
-                session = parse_qs(urlsplit(self.path).query).get("id", [""])[0]
-                return workspace.detail(session)
-            if path == "/api/github":
-                return github.account()
-        elif path == "/api/projects":
-            return workspace.add_project(data["path"], data.get("name"), data.get("github_repo"))
-        elif path == "/api/sessions":
-            return workspace.add_session(data["project"], data["mode"])
-        elif path == "/api/messages":
-            return workspace.send(data["session"], data["id"], data["prompt"])
-        elif path == "/api/github/connect":
-            return github.connect()
-        elif path == "/api/schedules":
-            return workspace.schedule(data)
-        elif path == "/api/schedules/action":
-            return workspace.schedule_action(data["id"], data["action"])
-        elif path == "/api/automations/action":
-            name, action = data["id"], data["action"]
-            if action not in {"run", "pause", "resume"} or name == SCHEDULER:
-                raise ValueError("Unknown automation action.")
-            state = hub_call("/v1/state")
-            if not any(line["id"] == name and line.get("next") for line in state["lines"]):
-                raise ValueError("Unknown scheduled automation.")
-            return hub_call(f"/v1/rules/{quote(name, safe='')}/{action}", {})
-        elif path == "/api/start":
-            with self.server.start_lock:
-                try:
-                    hub_call("/v1/state")
-                except (ValueError, OSError):
-                    migrate()
-                    run_loop("start")
-                hub_call("/v1/state")
-                return {"online": True}
-        elif path == "/api/answer":
-            card = data["card"]
-            choice = data.get("choice")
-            if type(card) is not int or card < 1 or (choice is not None and (type(choice) is not int or choice < 0)):
-                raise ValueError("Invalid decision.")
-            body = {} if choice is None else {"choice": choice}
-            return hub_call(f"/v1/cards/{card}/answer", body)
-        elif path == "/api/stop":
-            run = data["run"]
-            if type(run) is not int or run < 1:
-                raise ValueError("Invalid run.")
-            return hub_call(f"/v1/runs/{run}/cancel", {})
-        elif path == "/api/shutdown":
-            threading.Thread(target=self.server.shutdown, daemon=True).start()
-            return {"closed": True}
-        raise ValueError("Unknown workspace action.")
+
+def running(port):
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+    try:
+        connection.request("GET", "/health")
+        response = connection.getresponse()
+        return response.status == 200 and json.loads(response.read()).get("app") in {"threadwake",
+                                                                                     "threadwake-workspace"}
+    except (ValueError, OSError, http.client.HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
+def fail(message):
+    if sys.stdout is None:  # pythonw: no console to print to.
+        import tkinter.messagebox
+        tkinter.messagebox.showerror("Threadwake", message)
+        return 1
+    raise OSError(message)
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="threadwake app", description=__doc__)
+    parser = argparse.ArgumentParser(prog="threadwake app", description="Open the Threadwake app in your browser.")
     parser.add_argument("--port", type=int, default=8766)
-    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--host", default="127.0.0.1", help="loopback only: 127.0.0.1 or localhost")
+    parser.add_argument("--db", type=Path, help="run-history database for the History page")
+    parser.add_argument("--page", choices=PAGES, default="sessions", help="page to open")
+    parser.add_argument("--no-browser", action="store_true", help="only print the URL")
     args = parser.parse_args(argv)
+    if args.host not in LOOPBACK:
+        parser.error("Threadwake only listens on this computer (127.0.0.1). Anyone who can reach another "
+                     "address could control your agents.")
     try:
-        server = Server(args.port, Workspace())
+        migrate()
+    except (ValueError, OSError, subprocess.SubprocessError, json.JSONDecodeError):
+        pass  # The Start hub action repeats the migration and reports problems.
+    try:
+        server = Server(args.port, Workspace(), args.db)
     except OSError:
-        # Double-clicking a second time should reopen the active workspace.
-        connection = http.client.HTTPConnection("127.0.0.1", args.port, timeout=3)
-        try:
-            connection.request("GET", "/health")
-            response = connection.getresponse()
-            alive = response.status == 200 and json.loads(response.read()).get("app") == "threadwake-workspace"
-        except (ValueError, OSError, http.client.HTTPException):
-            alive = False
-        finally:
-            connection.close()
-        if alive:
-            webbrowser.open(f"http://127.0.0.1:{args.port}")
-            return
-        import tkinter.messagebox
-        tkinter.messagebox.showerror("Threadwake Workspace", f"Cannot open the local workspace on port {args.port}.")
-        return
+        if running(args.port):
+            webbrowser.open(f"http://127.0.0.1:{args.port}/#{args.page}")
+            return 0
+        return fail(f"Cannot open Threadwake on port {args.port}. Choose another port with --port.")
+    url = f"{server.origin}/#{args.page}"
+    if sys.stdout is not None:
+        print(f"Threadwake: {url}\nPress Ctrl+C to stop.", flush=True)
     try:
         if not args.no_browser:
-            webbrowser.open(server.origin)
-        server.serve_forever()
+            webbrowser.open(url)
+        server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
+    return 0

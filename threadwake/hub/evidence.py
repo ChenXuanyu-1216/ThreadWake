@@ -47,3 +47,11 @@ def read_turns(home: Path, run: int, *, include_answer=False):
             record["answer"] = answer if completed else None
         turns.append(record)
     return {"run": run, "turns": turns}
+
+
+def answers(home: Path, run: int):
+    """Completed Codex answers retained for a run, oldest first."""
+    turns = [turn for turn in read_turns(home, run, include_answer=True)["turns"] if turn["answer"]]
+    if not turns:
+        raise ValueError("No completed Codex answers retained for this run.")
+    return [{"attempt": turn["attempt"], "turn": turn["turn"], "answer": turn["answer"]} for turn in turns]

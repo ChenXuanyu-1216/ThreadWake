@@ -100,12 +100,13 @@ def register(config, repo, every, data_root):
     return True, folder
 
 
-def enable(repo, every=15, data_root=GITHUB_DATA):
+def enable(repo, every=15, data_root=None):
     """Register (or upgrade) a repository's workflow in the live profile. Returns (changed, evidence folder)."""
+    data_root = Path(data_root or GITHUB_DATA)
     result = {}
 
     def mutate(config):
-        result["changed"], result["folder"] = register(config, repo, every, Path(data_root))
+        result["changed"], result["folder"] = register(config, repo, every, data_root)
         return result["changed"]
 
     edit_rules(mutate)

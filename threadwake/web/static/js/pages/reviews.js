@@ -1,0 +1,149 @@
+// PR reviews: public repositories polled by the hub and Codex's read-only reviews of their PRs.
+"use strict";
+
+import { $, button, clear, empty, h, plural, safeGithubUrl, stateBadge, time } from "../dom.js";
+import { markdown } from "../markdown.js";
+import { api, app, notify, perform, storage } from "../state.js";
+import { decisionButtons } from "./sessions.js";
+
+let selected = storage("tw-review-repo");
+let kind = "review";
+let runs = null;        // { key, runs, nextBefore } for the selected repository and kind
+let runsError = "";
+const reports = new Map();  // run id -> { answers } | { error } | "loading"
+
+const repos = () => app.model.reviews || [];
+const current = () => repos().find((item) => item.repo === selected);
+const key = () => `${selected}:${kind}`;
+
+function keepSelection() {
+  if (!current()) selected = repos()[0]?.repo || null;
+  storage("tw-review-repo", selected);
+}
+
+function choose(repo) {
+  selected = repo;
+  runs = null;
+  storage("tw-review-repo", selected);
+  render();
+  load();
+}
+
+function schedule(line) {
+  if (!line) return "Not scheduled";
+  if (line.paused) return "Polling paused";
+  return ["Next check ", time(line.next), line.every ? ` (${line.every})` : ""];
+}
+
+function reportBlock(run) {
+  const report = reports.get(run.id);
+  if (!report) {
+    return button("Read full report", async () => {
+      reports.set(run.id, "loading");
+      render();
+      try { reports.set(run.id, await api(`/api/reviews/report?run=${run.id}`)); }
+      catch (error) { reports.set(run.id, { error: error.message }); }
+      render();
+    }, { class: "small" });
+  }
+  if (report === "loading") return h("p", { class: "meta" }, "Reading the worker log.");
+  if (report.error) return h("p", { class: "error-text" }, report.error);
+  return h("div", { class: "report" }, report.answers.map((turn) => h("section", {},
+    report.answers.length > 1 ? h("h4", {}, `Attempt ${turn.attempt}, turn ${turn.turn}`) : null, markdown(turn.answer))));
+}
+
+function runRow(run) {
+  const links = [...new Set([run.link, ...(run.events || []).map((e) => e.link)].map(safeGithubUrl).filter(Boolean))];
+  return h("li", { class: "run" },
+    h("div", { class: "run-head" }, h("strong", {}, `Run ${run.id}`), time(run.createdAt), stateBadge(run.state)),
+    run.summary ? h("p", { class: "plain" }, run.summary) : null,
+    run.error ? h("p", { class: "error-text" }, run.error) : null,
+    links.length ? h("p", { class: "links" }, links.map((href) =>
+      h("a", { href, target: "_blank", rel: "noopener noreferrer" }, href.replace("https://github.com/", "")))) : null,
+    kind === "review" && run.state === "done" ? reportBlock(run) : null);
+}
+
+function renderMain() {
+  const main = $("review-main");
+  const repo = current();
+  if (!app.model.hub.online && !repos().length) {
+    clear(main, empty("Start the hub to review PRs", "PR reviews run in the background hub. Start it from the sidebar, then add a repository."));
+    return;
+  }
+  if (!repo) {
+    clear(main, empty("Review pull requests automatically",
+      "Add a public repository. The hub checks it for ready PRs, Codex reviews each new revision read-only, and you decide what happens next. Nothing is posted to GitHub."));
+    return;
+  }
+  const rule = `github-review:${repo.repo}`;
+  const cards = (app.model.hub.cards || []).filter((card) => card.rule === rule);
+  const paused = Boolean(repo.poll?.paused);
+  const list = runs && runs.key === key() ? runs.runs : null;
+  clear(main,
+    h("header", { class: "page-head" },
+      h("div", {}, h("h1", { id: "reviews-title" }, repo.repo), h("p", { class: "meta" }, schedule(repo.poll))),
+      h("div", { class: "actions" },
+        button("Check now", () => perform("/api/reviews/poll", { repo: repo.repo }, () => notify("Check queued. It appears under Checks.")),
+          { class: "primary", disabled: app.busy || paused || !app.model.hub.online }),
+        button(paused ? "Resume checks" : "Pause checks", () => perform("/api/automations/action",
+          { id: `github-poll:${repo.repo}`, action: paused ? "resume" : "pause" }), { disabled: app.busy || !app.model.hub.online }),
+        h("a", { class: "button", href: safeGithubUrl(`https://github.com/${repo.repo}/pulls`), target: "_blank", rel: "noopener noreferrer" }, "Open PRs"))),
+    cards.length ? h("section", { class: "callout" }, h("h2", {}, plural(cards.length, "review decision") + " waiting"),
+      cards.map((card) => h("article", { class: "decision" }, h("h3", {}, card.title),
+        card.text ? h("p", { class: "plain" }, card.text) : null, decisionButtons(card)))) : null,
+    h("div", { class: "tabs", role: "group", "aria-label": "Activity type" },
+      ["review", "poll"].map((name) => button(name === "review" ? "Reviews" : "Checks", () => { kind = name; runs = null; render(); load(); },
+        { "aria-pressed": String(kind === name), class: kind === name ? "tab active" : "tab" }))),
+    runsError ? h("p", { class: "error-text" }, runsError)
+      : list === null ? h("p", { class: "meta" }, "Loading.")
+      : list.length ? h("ol", { class: "runs" }, list.map(runRow))
+      : empty(kind === "review" ? "No reviews yet" : "No checks yet",
+          kind === "review" ? "Reviews appear after a check finds a ready pull request." : "Choose Check now to look for ready pull requests."),
+    runs?.nextBefore && runs.key === key() ? button("Show older", () => load(runs.nextBefore), { class: "quiet" }) : null);
+}
+
+export function render() {
+  keepSelection();
+  clear($("review-repos"), repos().length ? repos().map((item) => h("button", {
+    type: "button", class: "pick" + (item.repo === selected ? " selected" : ""), "aria-current": item.repo === selected ? "true" : null,
+    onclick: () => choose(item.repo),
+  }, h("strong", {}, item.repo), h("small", {}, item.poll?.paused ? "Paused" : item.poll?.every || "Scheduled")))
+    : h("p", { class: "meta pad" }, "No repositories yet."));
+  renderMain();
+}
+
+export const poll = () => load();
+
+export async function load(before) {
+  keepSelection();
+  if (!selected || !app.model.hub.online) return;
+  const wanted = key();
+  try {
+    const page = await api(`/api/reviews/runs?repo=${encodeURIComponent(selected)}&kind=${kind}${before ? "&before=" + before : ""}`);
+    if (wanted !== key()) return;
+    const previous = runs?.key === wanted ? runs.runs : [];
+    const merged = new Map(previous.map((run) => [run.id, run]));
+    for (const run of page.runs) merged.set(run.id, run);
+    // A refresh updates the newest page and keeps older pages the user already opened.
+    const keepOlder = !before && runs?.key === wanted && previous.length > page.runs.length;
+    runs = { key: wanted, runs: [...merged.values()].sort((a, b) => b.id - a.id),
+             nextBefore: keepOlder ? runs.nextBefore : page.nextBefore };
+    runsError = "";
+  } catch (error) {
+    runsError = error.message;
+  }
+  renderMain();
+}
+
+export function setup() {
+  $("review-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const repo = $("review-repo").value.trim();
+    perform("/api/reviews/enable", { repo, every: Number($("review-every").value) }, (result) => {
+      $("review-repo").value = "";
+      selected = result.repo;
+      runs = null;
+      notify(`PR reviews enabled for ${result.repo}. The first check runs once the hub reloads its rules.`);
+    });
+  });
+}

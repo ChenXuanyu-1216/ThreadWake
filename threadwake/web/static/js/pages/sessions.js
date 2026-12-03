@@ -1,0 +1,226 @@
+// Sessions: projects, their Codex sessions, and each session drawn as one thread of events.
+"use strict";
+
+import { $, button, clear, empty, h, plural, stateBadge, time } from "../dom.js";
+import { markdown } from "../markdown.js";
+import { api, app, notify, perform, storage } from "../state.js";
+
+let projectId = storage("tw-project");
+let sessionId = storage("tw-session");
+let detail = null;
+let signature = "";
+const drafts = new Map();
+
+export const project = () => app.model.projects.find((item) => item.id === projectId);
+const session = () => app.model.sessions.find((item) => item.id === sessionId && item.project === projectId);
+
+function keepSelection() {
+  if (!project()) projectId = app.model.projects[0]?.id || null;
+  if (!session()) sessionId = app.model.sessions.find((item) => item.project === projectId)?.id || null;
+  storage("tw-project", projectId);
+  storage("tw-session", sessionId);
+}
+
+export function openSession(project, id) {
+  projectId = project;
+  sessionId = id;
+  detail = null;
+  signature = "";
+  location.hash = "#sessions";
+  keepSelection();
+  $("prompt").value = drafts.get(sessionId) || "";
+  app.render();
+  app.refresh();
+}
+
+export function selectProject(id) { openSession(id, null); }
+
+export function openProjectDialog(repo) {
+  $("folder").value = "";
+  $("project-name").value = repo?.name || "";
+  $("expected-repo").value = repo?.full_name || "";
+  $("project-dialog").showModal();
+}
+
+function pick(title, subtitle, selected, onclick) {
+  return h("button", { type: "button", class: "pick" + (selected ? " selected" : ""), "aria-current": selected ? "true" : null, onclick },
+    h("strong", {}, title), h("small", {}, subtitle));
+}
+
+function renderLists() {
+  clear($("project-list"), app.model.projects.length ? app.model.projects.map((item) =>
+    pick(item.name, item.github_repo || item.path, item.id === projectId, () => selectProject(item.id)))
+    : h("p", { class: "meta pad" }, "No projects yet."));
+  const sessions = app.model.sessions.filter((row) => row.project === projectId);
+  clear($("session-list"), sessions.length ? sessions.map((item) =>
+    pick(item.title, item.mode === "edit" ? "Edits files" : "Read only", item.id === sessionId, () => openSession(projectId, item.id)))
+    : h("p", { class: "meta pad" }, projectId ? "No sessions in this project." : ""));
+}
+
+function renderHeader() {
+  const current = session();
+  $("session-title").textContent = current?.title || (project() ? "New session" : "Start working");
+  $("session-meta").textContent = project()?.path || "";
+  $("access").hidden = !current;
+  $("access").textContent = current?.mode === "edit" ? "Edits files" : "Read only";
+  $("access").dataset.mode = current?.mode || "";
+}
+
+function commandsBlock(commands) {
+  if (!commands?.length) return null;
+  const failed = commands.filter((c) => c.exit_code !== 0 && c.exit_code !== null && c.exit_code !== undefined).length;
+  return h("details", { class: "commands" },
+    h("summary", {}, plural(commands.length, "command") + (failed ? `, ${failed} failed` : "")),
+    h("ol", {}, commands.map((c) => h("li", { class: c.exit_code === 0 ? "" : "nonzero" },
+      h("code", {}, c.command || "command"),
+      h("span", { class: "exit" }, c.exit_code === null || c.exit_code === undefined ? "exit unknown" : `exit ${c.exit_code}`)))));
+}
+
+function knot(kind, head, body, extra) {
+  return h("li", { class: `knot knot-${kind}` }, h("div", { class: "knot-head" }, head), body, extra);
+}
+
+function renderThread() {
+  const area = $("thread");
+  const atEnd = area.scrollHeight - area.scrollTop - area.clientHeight < 90;
+  const scroll = area.scrollTop;
+  if (!sessionId || !detail || detail.session.id !== sessionId || (!detail.messages.length && !detail.runs.length)) {
+    area.classList.add("is-empty");
+    clear(area, h("li", {}, empty(
+      sessionId ? "What should Codex work on?" : projectId ? "Start a session" : "Add your first project",
+      sessionId ? "Send a task or question. Replies, commands and decisions appear here as one thread."
+        : projectId ? "A session is one continuing Codex conversation in this project."
+        : "Point Threadwake at a local folder. Codex works there, and the hub keeps working while this page is closed.",
+      sessionId ? null : button(projectId ? "New session" : "Add project",
+        () => projectId ? $("session-dialog").showModal() : openProjectDialog(), { class: "primary" }))));
+    return;
+  }
+  area.classList.remove("is-empty");
+  const events = [
+    ...detail.messages.map((row) => ({ kind: "user", stamp: row.created, row })),
+    ...detail.runs.map((row) => ({ kind: "run", stamp: row.created_at, row })),
+    ...detail.cards.map((row) => ({ kind: "card", stamp: row.created_at, row })),
+  ].sort((a, b) => (a.stamp || "").localeCompare(b.stamp || ""));
+  clear(area, events.map(({ kind, row }) => {
+    if (kind === "user") {
+      const failed = row.state === "failed";
+      return knot(failed ? "failed" : "user", [h("strong", {}, "You"), time(row.created), row.state === "sent" ? null : stateBadge(row.state)],
+        h("p", { class: "plain" }, row.prompt),
+        [row.error ? h("p", { class: "error-text" }, row.error) : null,
+         failed && !row.event ? button("Send again", () => send(row.prompt, row.id), { class: "small" }) : null]);
+    }
+    if (kind === "run") {
+      const active = row.state === "claimed" || row.state === "queued";
+      const content = row.answer ? markdown(row.answer)
+        : h("p", { class: "plain muted" }, row.summary || row.error || (row.state === "claimed" ? "Working on it." : "Waiting for a worker."));
+      return knot(active ? "active" : row.state === "failed" ? "failed" : "run",
+        [h("strong", {}, `Codex run ${row.id}`), time(row.created_at), stateBadge(row.state)],
+        content,
+        [commandsBlock(row.commands), active ? button("Stop run", () => perform("/api/stop", { run: row.id }), { class: "small" }) : null]);
+    }
+    const chosen = row.choice !== null && row.choice !== undefined ? row.options[row.choice] : null;
+    return knot(row.state === "open" ? "decision" : "decided",
+      [h("strong", {}, "Decision"), time(row.created_at), stateBadge(row.state)],
+      h("p", { class: "plain" }, row.title),
+      [row.state === "open" ? decisionButtons(row) : null,
+       chosen ? h("p", { class: "meta" }, `You chose: ${chosen}`) : null,
+       row.result ? h("p", { class: "meta" }, row.result) : null]);
+  }));
+  area.scrollTop = atEnd ? area.scrollHeight : scroll;
+}
+
+export function decisionButtons(card) {
+  const options = card.kind === "ask" ? card.options || [] : ["Mark handled"];
+  return h("div", { class: "choices-row" }, options.map((option, index) =>
+    button(option, () => perform("/api/answer", { card: card.id, choice: card.kind === "ask" ? index : null }),
+      { disabled: app.busy, class: card.recommend === index ? "primary small" : "small" })));
+}
+
+function renderActivity() {
+  const hub = app.model.hub;
+  const cards = hub.cards || [];
+  clear($("decisions"), cards.length ? cards.map((card) => h("article", { class: "decision" },
+    h("h3", {}, card.title), card.text ? h("p", { class: "plain" }, card.text) : null, decisionButtons(card)))
+    : h("p", { class: "meta" }, hub.online ? "Nothing needs your answer." : "Start the hub to see decisions."));
+  $("fig-running").textContent = (hub.runs || []).filter((r) => r.rule !== "workspace-scheduler" && ["claimed", "queued"].includes(r.state)).length;
+  $("fig-waiting").textContent = cards.length;
+  const lines = (hub.lines || []).filter((line) => line.id !== "workspace-scheduler" && line.next);
+  clear($("automations"), lines.length ? h("ul", { class: "line-list" }, lines.map((line) => h("li", {},
+    h("span", {}, line.name || line.id), h("small", {}, line.paused ? "Paused" : ["Next ", time(line.next)]))))
+    : null);
+}
+
+function controls() {
+  const online = app.model.hub.online;
+  $("new-session").disabled = app.busy || !projectId;
+  $("add-project").disabled = app.busy;
+  $("prompt").disabled = !sessionId;
+  $("send").disabled = app.busy || !sessionId || !online || !$("prompt").value.trim();
+  $("composer-hint").textContent = !sessionId ? "Choose a project and start a session."
+    : !online ? "Start the hub to send messages."
+    : app.busy ? "Sending." : "Ctrl+Enter sends. Codex keeps working if you close this page.";
+}
+
+export function render() {
+  keepSelection();
+  renderLists();
+  renderHeader();
+  renderThread();
+  renderActivity();
+  controls();
+}
+
+export const poll = () => load();
+
+export async function load() {
+  keepSelection();
+  const id = sessionId;
+  const next = id ? await api("/api/session?id=" + encodeURIComponent(id)) : null;
+  if (id !== sessionId) return;
+  const text = JSON.stringify(next);
+  if (text !== signature) {
+    signature = text;
+    detail = next;
+    renderThread();
+  }
+}
+
+async function send(prompt, id) {
+  const target = sessionId;
+  if (!target) return;
+  await perform("/api/messages", { session: target, id: id || crypto.randomUUID().replaceAll("-", ""), prompt }, () => {
+    if (drafts.get(target)?.trim() === prompt.trim()) drafts.delete(target);
+    if (sessionId === target && $("prompt").value.trim() === prompt.trim()) $("prompt").value = "";
+  });
+}
+
+export function setup() {
+  $("prompt").addEventListener("input", () => { if (sessionId) drafts.set(sessionId, $("prompt").value); controls(); });
+  $("prompt").addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !$("send").disabled) {
+      event.preventDefault();
+      $("composer").requestSubmit();
+    }
+  });
+  $("composer").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!$("send").disabled) send($("prompt").value.trim());
+  });
+  $("add-project").addEventListener("click", () => openProjectDialog());
+  $("new-session").addEventListener("click", () => $("session-dialog").showModal());
+  $("project-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const data = { path: $("folder").value, name: $("project-name").value, github_repo: $("expected-repo").value || null };
+    $("project-dialog").close();
+    perform("/api/projects", data, (result) => {
+      notify(`Added ${result.name}.`);
+      openSession(result.id, null);
+    });
+  });
+  $("session-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const mode = new FormData(event.target).get("mode");
+    $("session-dialog").close();
+    perform("/api/sessions", { project: projectId, mode }, (result) => openSession(projectId, result.id));
+  });
+}
