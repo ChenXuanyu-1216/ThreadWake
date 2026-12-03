@@ -116,6 +116,8 @@ label { display: block; font-weight: 600; font-size: 0.88rem; margin: 0.9rem 0 0
 .hub-line { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 0.88rem; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--madder); flex: none; }
 .dot.online { background: var(--loom); }
+.dot.pending { background: var(--slate); }
+.dot.warn { background: var(--saffron); }
 
 .content { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 .notice {
@@ -156,6 +158,8 @@ label { display: block; font-weight: 600; font-size: 0.88rem; margin: 0.9rem 0 0
 .conversation-head h1 { overflow-wrap: anywhere; }
 .access { flex: none; padding: 0.15rem 0.55rem; border: 1px solid var(--line); border-radius: 999px; font-size: 0.8rem; color: var(--slate); }
 .access[data-mode="edit"] { border-color: var(--saffron); color: var(--saffron); }
+.badges { flex: none; display: flex; gap: 0.4rem; }
+.access.agent { border-color: var(--loom); color: var(--loom); }
 
 .thread {
   position: relative; flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0;
@@ -304,6 +308,8 @@ dialog h2 { font-size: 1.3rem; margin-bottom: 0.4rem; }
 .choice input { width: auto; margin-top: 0.3rem; }
 .choice strong { display: block; }
 .choice small { color: var(--slate); }
+.choices legend { padding: 0; margin-bottom: 0.1rem; font-weight: 600; font-size: 0.9rem; }
+.choice:has(input:disabled) { opacity: 0.55; cursor: not-allowed; }
 .is-busy { cursor: progress; }
 
 /* ---------- Responsive ---------- */

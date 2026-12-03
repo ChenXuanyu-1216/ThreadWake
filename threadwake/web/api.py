@@ -4,6 +4,7 @@ from urllib.parse import quote
 
 from ..github import account as github
 from ..github import reviews
+from ..hub.claude import Availability
 from ..hub.client import hub_call, hub_state
 from ..hub.engine import run_loop
 from ..hub.rules import migrate
@@ -32,6 +33,7 @@ class Api:
         self.history_db = history_db
         self.shutdown = shutdown
         self.start_lock = threading.Lock()
+        self.claude = Availability()
         self.routes = {
             ("GET", "/api/overview"): self.overview,
             ("GET", "/api/session"): lambda q, _: self.workspace.detail(q.get("id", "")),
@@ -44,7 +46,8 @@ class Api:
             ("GET", "/api/reviews/report"): lambda q, _: reviews.report(query_int(q, "run")),
             ("POST", "/api/projects"): lambda _, d: self.workspace.add_project(d["path"], d.get("name"),
                                                                               d.get("github_repo")),
-            ("POST", "/api/sessions"): lambda _, d: self.workspace.add_session(d["project"], d["mode"]),
+            ("POST", "/api/sessions"): lambda _, d: self.workspace.add_session(d["project"], d["mode"],
+                                                                              d.get("agent", "codex")),
             ("POST", "/api/messages"): lambda _, d: self.workspace.send(d["session"], d["id"], d["prompt"]),
             ("POST", "/api/schedules"): lambda _, d: self.workspace.schedule(d),
             ("POST", "/api/schedules/action"): lambda _, d: self.workspace.schedule_action(d["id"], d["action"]),
@@ -75,6 +78,7 @@ class Api:
                              "lines": state["lines"], "runs": state["runs"], "agents": state["agents"]}
         result["reviews"] = reviews.repositories(state)
         result["history"] = history.status(self.history_db)
+        result["agents"] = {"claude": self.claude.get()}
         return result
 
     def automation(self, _query, data):

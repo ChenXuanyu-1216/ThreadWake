@@ -26,6 +26,7 @@
       </nav>
       <div class="hub" id="hub">
         <p class="hub-line"><span class="dot" id="hub-dot"></span><span id="hub-status">Checking the hub</span></p>
+        <p class="hub-line" id="claude-line" title=""><span class="dot pending" id="claude-dot"></span><span id="claude-status">Checking Claude Code</span></p>
         <button type="button" id="start-hub" class="small">Start hub</button>
         <button type="button" id="close-app" class="quiet small">Close app</button>
       </div>
@@ -47,11 +48,11 @@
               <h1 id="session-title">Start working</h1>
               <p id="session-meta" class="meta"></p>
             </div>
-            <span id="access" class="access" hidden></span>
+            <span class="badges"><span id="agent-badge" class="access agent" hidden></span><span id="access" class="access" hidden></span></span>
           </header>
           <ol id="thread" class="thread" aria-live="polite"></ol>
           <form id="composer" class="composer">
-            <label class="visually-hidden" for="prompt">Message to Codex</label>
+            <label class="visually-hidden" for="prompt">Message to the session's agent</label>
             <textarea id="prompt" maxlength="4000" rows="3" placeholder="Describe a task or ask a question about this project"></textarea>
             <div class="composer-foot">
               <span id="composer-hint" class="meta">Choose a project and start a session.</span>
@@ -77,7 +78,7 @@
 
       <section class="page page-wide" id="page-tasks" aria-labelledby="tasks-title" hidden>
         <header class="page-head">
-          <div><h1 id="tasks-title">Tasks</h1><p class="meta">Run Codex on a schedule in any project.</p></div>
+          <div><h1 id="tasks-title">Tasks</h1><p class="meta">Run Codex or Claude Code on a schedule in any project.</p></div>
           <button type="button" class="primary" id="schedule-task">Schedule task</button>
         </header>
         <div id="task-list" class="rows"></div>
@@ -135,7 +136,7 @@
       <input id="expected-repo" type="hidden">
       <label for="project-name">Display name (optional)</label>
       <input id="project-name" maxlength="80">
-      <p class="meta">Codex works inside this folder. Git is optional.</p>
+      <p class="meta">Your agents work inside this folder. Git is optional.</p>
       <div class="dialog-actions"><button type="button" data-close="project-dialog">Cancel</button><button type="submit" class="primary">Add project</button></div>
     </form>
   </dialog>
@@ -144,10 +145,16 @@
     <form id="session-form" method="dialog">
       <h2 id="session-dialog-title">New session</h2>
       <fieldset class="choices">
-        <legend class="visually-hidden">What Codex may do</legend>
-        <label class="choice"><input type="radio" name="mode" value="read" checked><span><strong>Read and analyze</strong><small>Inspect files, answer questions and review work.</small></span></label>
-        <label class="choice"><input type="radio" name="mode" value="edit"><span><strong>Edit files</strong><small>Codex may change files in this project.</small></span></label>
+        <legend>Agent</legend>
+        <label class="choice"><input type="radio" name="agent" value="codex" checked><span><strong>Codex</strong><small>Your own Codex CLI and its sign-in.</small></span></label>
+        <label class="choice"><input type="radio" name="agent" value="claude" id="agent-claude"><span><strong>Claude Code</strong><small id="claude-choice-note">Your own Claude Code and its sign-in.</small></span></label>
       </fieldset>
+      <fieldset class="choices">
+        <legend>What the agent may do</legend>
+        <label class="choice"><input type="radio" name="mode" value="read" checked><span><strong>Read and analyze</strong><small>Inspect files, answer questions and review work.</small></span></label>
+        <label class="choice"><input type="radio" name="mode" value="edit"><span><strong>Edit files</strong><small>The agent may change files in this project.</small></span></label>
+      </fieldset>
+      <p class="meta" id="claude-edit-note" hidden>Claude Code edits files, but runs only the shell commands you have allowed in your own Claude Code settings. It may not be able to run your tests.</p>
       <div class="dialog-actions"><button type="button" data-close="session-dialog">Cancel</button><button type="submit" class="primary">Start session</button></div>
     </form>
   </dialog>
@@ -157,12 +164,15 @@
       <h2 id="schedule-dialog-title">Schedule a task</h2>
       <label for="task-project">Project</label><select id="task-project" required></select>
       <label for="task-title">Name</label><input id="task-title" maxlength="80" required placeholder="Morning progress report">
-      <label for="task-prompt">Instructions for Codex</label><textarea id="task-prompt" rows="4" maxlength="4000" required></textarea>
+      <label for="task-prompt">Instructions for the agent</label><textarea id="task-prompt" rows="4" maxlength="4000" required></textarea>
       <div class="two">
         <div><label for="task-start">First run (your time)</label><input id="task-start" type="datetime-local" required></div>
         <div><label for="task-repeat">Repeat</label><select id="task-repeat"><option value="0">Once</option><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option><option value="1440">Every day</option><option value="10080">Every week</option></select></div>
       </div>
-      <label for="task-mode">Codex may</label><select id="task-mode"><option value="read">Read and analyze</option><option value="edit">Edit files</option></select>
+      <div class="two">
+        <div><label for="task-agent">Agent</label><select id="task-agent"><option value="codex">Codex</option><option value="claude">Claude Code</option></select></div>
+        <div><label for="task-mode">The agent may</label><select id="task-mode"><option value="read">Read and analyze</option><option value="edit">Edit files</option></select></div>
+      </div>
       <div class="dialog-actions"><button type="button" data-close="schedule-dialog">Cancel</button><button type="submit" class="primary">Schedule task</button></div>
     </form>
   </dialog>

@@ -11,7 +11,7 @@ import uuid
 from ..github.account import repo_for
 from ..hub.evidence import read_turns
 from ..paths import profile, workspace_db
-from .dispatch import dispatch, ensure_rule, ensure_scheduler, rule_name
+from .dispatch import check_agent, dispatch, ensure_rule, ensure_scheduler, rule_name
 
 
 def now():
@@ -56,6 +56,8 @@ class Workspace:
             db.execute("BEGIN IMMEDIATE")
             if "github_repo" not in {row["name"] for row in db.execute("PRAGMA table_info(projects)")}:
                 db.execute("ALTER TABLE projects ADD COLUMN github_repo TEXT")
+            if "agent" not in {row["name"] for row in db.execute("PRAGMA table_info(sessions)")}:
+                db.execute("ALTER TABLE sessions ADD COLUMN agent TEXT NOT NULL DEFAULT 'codex'")
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
@@ -88,13 +90,15 @@ class Workspace:
                           ON CONFLICT(path) DO UPDATE SET github_repo=excluded.github_repo""", project)
             return dict(db.execute("SELECT * FROM projects WHERE path=?", (str(folder),)).fetchone())
 
-    def add_session(self, project, mode):
+    def add_session(self, project, mode, agent="codex"):
         if mode not in {"read", "edit"}:
             raise ValueError("Choose read or edit access.")
-        session = {"id": identifier(), "project": project, "title": "New session", "mode": mode, "created": now()}
+        session = {"id": identifier(), "project": project, "title": "New session", "mode": mode, "created": now(),
+                   "agent": check_agent(agent)}
         with closing(self.connect()) as db, db:
             self.find(db, "projects", project)
-            db.execute("INSERT INTO sessions VALUES(:id,:project,:title,:mode,:created)", session)
+            db.execute("""INSERT INTO sessions(id,project,title,mode,created,agent)
+                          VALUES(:id,:project,:title,:mode,:created,:agent)""", session)
         return session
 
     def overview(self):
@@ -103,7 +107,7 @@ class Workspace:
                 "projects": [dict(row) for row in db.execute("SELECT * FROM projects ORDER BY created")],
                 "sessions": [dict(row) for row in db.execute("SELECT * FROM sessions ORDER BY created DESC")],
                 "schedules": [dict(row) for row in db.execute(
-                    """SELECT schedules.*,sessions.project,sessions.mode FROM schedules
+                    """SELECT schedules.*,sessions.project,sessions.mode,sessions.agent FROM schedules
                        JOIN sessions ON sessions.id=schedules.session ORDER BY schedules.created DESC""")],
             }
 
@@ -112,6 +116,7 @@ class Workspace:
             raise ValueError("Invalid task details.")
         title, prompt = data["title"].strip(), data["prompt"].strip()
         mode, interval = data["mode"], data["interval"]
+        agent = check_agent(data.get("agent", "codex"))
         if not title or len(title) > 80 or not prompt or len(prompt) > 4000:
             raise ValueError("Enter a task name and a task of up to 4,000 characters.")
         if mode not in {"read", "edit"} or type(interval) is not int or interval not in {0, 15, 30, 60, 1440, 10080}:
@@ -122,13 +127,14 @@ class Workspace:
         start = start.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         with closing(self.connect()) as db:
             project = self.find(db, "projects", data["project"])
-        ensure_rule(project, mode)
+        ensure_rule(project, mode, agent)
         ensure_scheduler(self.path)
         session = identifier()
         task = {"id": identifier(), "session": session, "title": title, "prompt": prompt,
                 "interval_minutes": interval, "next_at": start, "state": "active", "created": now()}
         with closing(self.connect()) as db, db:
-            db.execute("INSERT INTO sessions VALUES(?,?,?,?,?)", (session, project["id"], title, mode, now()))
+            db.execute("INSERT INTO sessions(id,project,title,mode,created,agent) VALUES(?,?,?,?,?,?)",
+                       (session, project["id"], title, mode, now(), agent))
             db.execute("INSERT INTO schedules VALUES(:id,:session,:title,:prompt,:interval_minutes,:next_at,:state,:created)", task)
         return task
 
@@ -189,7 +195,7 @@ class Workspace:
             try:
                 with closing(sqlite3.connect(hub_path.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
                     db.row_factory = sqlite3.Row
-                    rule = rule_name(project["id"], session["mode"])
+                    rule = rule_name(project["id"], session["mode"], session["agent"])
                     runs = [dict(row) for row in db.execute(
                         """SELECT id,state,summary,error,created_at,finished_at,session,usage
                            FROM runs WHERE rule=? AND lane=? ORDER BY id""", (rule, session_id))]
@@ -201,6 +207,7 @@ class Workspace:
                 runs, cards = [], []
         with closing(self.connect()) as db, db:
             for run in runs:
+                run["agent"] = session["agent"]
                 saved = db.execute("SELECT answer,commands FROM receipts WHERE run=? AND session=?",
                                    (run["id"], session_id)).fetchone()
                 run["answer"], run["commands"] = (saved["answer"], json.loads(saved["commands"])) if saved else ("", [])

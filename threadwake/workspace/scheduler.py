@@ -24,13 +24,13 @@ def collect(work, hub, instant=None):
         with closing(work.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             pending = db.execute(
-                """SELECT messages.id,sessions.project,sessions.mode,schedule_outbox.schedule
+                """SELECT messages.id,sessions.project,sessions.mode,sessions.agent,schedule_outbox.schedule
                    FROM schedule_outbox JOIN messages ON messages.id=schedule_outbox.message
                    JOIN sessions ON sessions.id=messages.session WHERE messages.state='pending'""").fetchall()
             for row in pending:
                 event = facts.execute("SELECT id,routed,paused FROM events WHERE source='local' AND key=?", (row["id"],)).fetchone()
                 if event:
-                    rule = rule_name(row["project"], row["mode"])
+                    rule = rule_name(row["project"], row["mode"], row["agent"])
                     error = None
                     if rule in json.loads(event[2] or "[]"):
                         error = "The project rule was paused. Resume the rule, then choose Run now in Tasks."
@@ -56,11 +56,11 @@ def collect(work, hub, instant=None):
                     db.execute("UPDATE schedules SET state='finished' WHERE id=?", (task["id"],))
             # Twenty 4,000-character prompts fit in 1 MiB even at twelve ASCII bytes per code point.
             pending = db.execute(
-                """SELECT messages.id,messages.prompt,messages.session,sessions.project,sessions.mode
+                """SELECT messages.id,messages.prompt,messages.session,sessions.project,sessions.mode,sessions.agent
                    FROM schedule_outbox JOIN messages ON messages.id=schedule_outbox.message
                    JOIN sessions ON sessions.id=messages.session WHERE messages.state='pending'
                    ORDER BY messages.created, messages.rowid LIMIT 20""").fetchall()
-            return [{"id": row["id"], "type": event_type(row["project"], row["mode"]), "subject": row["session"],
+            return [{"id": row["id"], "type": event_type(row["project"], row["mode"], row["agent"]), "subject": row["session"],
                      "summary": "Scheduled workspace message", "detail": row["prompt"]} for row in pending]
 
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-const [, , home, rule, type, session, other] = process.argv;
+const [, , home, rule, type, session, other, use = "codex"] = process.argv;
 process.env.AGENT_AUTOLOOP_HOME = home;
 delete process.env.AGENT_AUTOLOOP_RULES;
 const { db, execute, one } = await import("../vendor/agent-autoloop/host/runtime.ts");
@@ -11,6 +11,7 @@ try {
   assert.deepEqual(submit("message-one", session, "Inspect project data").routed, [rule]);
   const first = claim("first");
   assert.equal(first.agent.access, "read");
+  assert.equal(first.agent.use, use);
   assert.equal(first.context.events[0].detail, "Inspect project data");
   finish(first, {
     summary: "Choose a dataset", session: "workspace-thread",
