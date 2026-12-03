@@ -1,9 +1,10 @@
 """Register a public repository's polling and read-only review rules."""
 import hashlib
 from pathlib import Path
-import sys
 
-from .github_poll import EVENT_TYPE, repository
+from ..hub.rules import POLLER, edit_rules
+from ..paths import GITHUB_DATA, python_program
+from .poll import EVENT_TYPE, repository
 
 
 LEGACY_REVIEW_PROMPT_SHA256 = "c7a79da42a1bf82f19a20895603649a9854e481ea1dd91046042a749658c7136"
@@ -84,7 +85,7 @@ def register(config, repo, every, data_root):
     config["sources"][source] = {"name": f"GitHub {repo}"}
     config["agents"][poller] = {
         "name": f"GitHub poller {repo}", "worker": codex["worker"], "use": "command",
-        "command": [sys.executable, str(Path(__file__).with_name("github_poll.py").resolve()), repo, str(folder)],
+        "command": [str(python_program()), str(POLLER), repo, str(folder)],
         "access": "read", "timeout": 5,
     }
     config["agents"][reviewer] = dict(codex, name=f"GitHub reviewer {repo}", access="read")
@@ -97,3 +98,15 @@ def register(config, repo, every, data_root):
          "resume": True, "title": "PR-{id}", "channels": desktop_channels(config)},
     ])
     return True, folder
+
+
+def enable(repo, every=15, data_root=GITHUB_DATA):
+    """Register (or upgrade) a repository's workflow in the live profile. Returns (changed, evidence folder)."""
+    result = {}
+
+    def mutate(config):
+        result["changed"], result["folder"] = register(config, repo, every, Path(data_root))
+        return result["changed"]
+
+    edit_rules(mutate)
+    return result["changed"], result["folder"]

@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from ledger import evidence
+from threadwake.ledger import runs as evidence
 
 STATIC_DIR = Path(__file__).resolve().with_name("dashboard")
 STATIC_FILES = {

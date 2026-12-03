@@ -11,8 +11,8 @@ import tkinter as tk
 from tkinter import ttk
 from tkinter.scrolledtext import ScrolledText
 
-from .cli import ROOT
-from .github_poll import repository
+from threadwake.github.poll import repository
+from threadwake.paths import ROOT
 
 
 START = "Start background service"

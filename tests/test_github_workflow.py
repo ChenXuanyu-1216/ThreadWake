@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from autoloop.cli import ROOT
+from threadwake.paths import ROOT
 
 
 REPO = "chenxuanyu-1216/dailyboss"
@@ -69,13 +69,13 @@ class GitHubWorkflowTests(unittest.TestCase):
         import socket
         from unittest.mock import patch
         from urllib.error import URLError
-        from autoloop.github_poll import github_get
-        with patch("autoloop.github_poll.urlopen", side_effect=URLError(socket.gaierror(11001, "lookup failed"))):
+        from threadwake.github.poll import github_get
+        with patch("threadwake.github.poll.urlopen", side_effect=URLError(socket.gaierror(11001, "lookup failed"))):
             with self.assertRaisesRegex(OSError, "DNS lookup failed.*11001"):
                 github_get(REPO, "pulls")
 
     def test_same_revision_and_ci_reuse_event_id_after_restart(self):
-        from autoloop.github_poll import poll
+        from threadwake.github.poll import poll
         fixture = GitHubFixture()
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
@@ -90,7 +90,7 @@ class GitHubWorkflowTests(unittest.TestCase):
             self.assertEqual(snapshot["pr"]["head"], HEAD)
 
     def test_ci_transition_and_new_commit_generate_distinct_observations(self):
-        from autoloop.github_poll import poll
+        from threadwake.github.poll import poll
         fixture = GitHubFixture()
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
@@ -107,7 +107,7 @@ class GitHubWorkflowTests(unittest.TestCase):
             self.assertEqual(fixture.file_requests, 2)
 
     def test_failed_list_cannot_close_prior_pr_and_real_closure_updates_it(self):
-        from autoloop.github_poll import poll
+        from threadwake.github.poll import poll
         fixture = GitHubFixture()
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
@@ -136,7 +136,7 @@ class GitHubWorkflowTests(unittest.TestCase):
             self.assertNotEqual(original[0]["id"], closed[0]["id"])
 
     def test_ci_pass_does_not_imply_complete_review_evidence(self):
-        from autoloop.github_poll import poll
+        from threadwake.github.poll import poll
         fixture = GitHubFixture()
         fixture.status, fixture.conclusion = "completed", "success"
         fixture.patch = None
@@ -148,7 +148,7 @@ class GitHubWorkflowTests(unittest.TestCase):
             self.assertFalse(snapshot["coverage"]["complete"])
 
     def test_new_closures_are_offered_before_the_retry_backlog(self):
-        from autoloop.github_poll import poll
+        from threadwake.github.poll import poll
 
         fixture = GitHubFixture()
         with tempfile.TemporaryDirectory() as temp:
@@ -167,7 +167,7 @@ class GitHubWorkflowTests(unittest.TestCase):
             self.assertEqual(events[0]["summary"], "PR #17: unavailable")
 
     def test_missing_checks_and_failed_checks_are_never_passed(self):
-        from autoloop.github_poll import poll
+        from threadwake.github.poll import poll
         fixture = GitHubFixture()
         fixture.no_checks = True
         with tempfile.TemporaryDirectory() as temp:
@@ -182,7 +182,7 @@ class GitHubWorkflowTests(unittest.TestCase):
             self.assertEqual(snapshot["ci"]["state"], "failed")
 
     def test_active_checks_and_commit_statuses_keep_failed_ci_pending(self):
-        from autoloop.github_poll import ci_for
+        from threadwake.github.poll import ci_for
 
         fixture = GitHubFixture()
         fixture.status, fixture.conclusion = "completed", "failure"
@@ -195,7 +195,7 @@ class GitHubWorkflowTests(unittest.TestCase):
         self.assertEqual(ci_for(fixture.get, HEAD)["state"], "failed")
 
     def test_pr_moving_during_collection_does_not_publish_mismatched_diff(self):
-        from autoloop.github_poll import poll
+        from threadwake.github.poll import poll
         fixture = GitHubFixture()
         fixture.change_during_files = True
         with tempfile.TemporaryDirectory() as temp:

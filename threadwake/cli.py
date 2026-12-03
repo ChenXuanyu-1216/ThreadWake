@@ -3,20 +3,27 @@ import argparse
 import json
 import os
 import shutil
+import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 
-from .evidence import connect, execute, get
+from .ledger.runs import connect, execute, get
+from .paths import runs_db
 
 
 def main():
+    if sys.argv[1:2] == ["app"]:
+        from .web.server import main as app_main
+        return app_main(sys.argv[2:])
     if sys.argv[1:2] == ["loop"]:
-        from autoloop.cli import main as loop_main
+        from .hub.cli import main as loop_main
         return loop_main(sys.argv[2:])
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--db", type=Path, default=Path.home() / ".runledger" / "runs.db")
+    cli.add_argument("--db", type=Path, default=runs_db())
     subs = cli.add_subparsers(dest="action", required=True)
     subs.add_parser("loop", help="operate the event-driven Agent Autoloop hub")
+    subs.add_parser("app", help="open the Threadwake app in your browser")
     run = subs.add_parser("run")
     run.add_argument("--repo", type=Path, default=Path.cwd())
     run.add_argument("--edit", action="store_true")
@@ -61,3 +68,10 @@ def main():
         return int(result["state"] == "failed")
     finally:
         db.close()
+
+
+def entrypoint():
+    try:
+        return main()
+    except (ValueError, OSError, sqlite3.Error, subprocess.SubprocessError) as exc:
+        sys.exit(str(exc))

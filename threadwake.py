@@ -1,17 +1,10 @@
-"""Threadwake CLI and public run-history helpers."""
-import sqlite3
-import subprocess
+"""Threadwake command-line entry point: python threadwake.py <command>.
+
+Hub rules and launchers reference this path, so keep it. The code lives in the threadwake package.
+"""
 import sys
 
-from ledger.cli import main
-from ledger.evidence import connect, delta, execute, get, snapshot
-
-
-def entrypoint():
-    try:
-        return main()
-    except (ValueError, OSError, sqlite3.Error, subprocess.SubprocessError) as exc:
-        sys.exit(str(exc))
+from threadwake.cli import entrypoint
 
 
 if __name__ == "__main__":

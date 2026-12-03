@@ -6,8 +6,8 @@ import sys
 import tempfile
 import unittest
 
-from autoloop.cli import ROOT
-from autoloop.evidence import read_turns
+from threadwake.paths import ROOT
+from threadwake.hub.evidence import read_turns
 
 
 class LoopTests(unittest.TestCase):

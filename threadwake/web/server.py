@@ -1,4 +1,4 @@
-"""Local browser interface for the Threadwake workspace."""
+"""Loopback-only HTTP server for the Threadwake app."""
 import argparse
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,10 +10,12 @@ import threading
 from urllib.parse import parse_qs, quote, urlsplit
 import webbrowser
 
-from .runtime import hub_call, repair_moved_root, run_loop
-from .store import Workspace
-from . import github
-from .runtime import SCHEDULER
+from ..github import account as github
+from ..hub.client import hub_call
+from ..hub.engine import run_loop
+from ..hub.rules import migrate
+from ..workspace.dispatch import SCHEDULER
+from ..workspace.store import Workspace
 
 
 STATIC = Path(__file__).with_name("static")
@@ -135,7 +137,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     hub_call("/v1/state")
                 except (ValueError, OSError):
-                    repair_moved_root()
+                    migrate()
                     run_loop("start")
                 hub_call("/v1/state")
                 return {"online": True}
@@ -157,11 +159,11 @@ class Handler(BaseHTTPRequestHandler):
         raise ValueError("Unknown workspace action.")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="threadwake app", description=__doc__)
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--no-browser", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         server = Server(args.port, Workspace())
     except OSError:

@@ -8,10 +8,10 @@ import sqlite3
 import threading
 import uuid
 
-from autoloop.cli import profile
-from autoloop.evidence import read_turns
-from .runtime import dispatch, rule_name
-from .github import repo_for
+from ..github.account import repo_for
+from ..hub.evidence import read_turns
+from ..paths import profile, workspace_db
+from .dispatch import dispatch, ensure_rule, ensure_scheduler, rule_name
 
 
 def now():
@@ -24,8 +24,7 @@ def identifier():
 
 class Workspace:
     def __init__(self, path=None):
-        folder = profile()
-        self.path = Path(path or folder.parent / (folder.name + "-workspace.db"))
+        self.path = Path(path or workspace_db())
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.submit_lock = threading.Lock()
         with closing(self.connect()) as db, db:
@@ -109,7 +108,6 @@ class Workspace:
             }
 
     def schedule(self, data):
-        from .runtime import ensure_rule, ensure_scheduler
         if any(not isinstance(data.get(field), str) for field in ("title", "prompt", "mode", "start", "project")):
             raise ValueError("Invalid task details.")
         title, prompt = data["title"].strip(), data["prompt"].strip()

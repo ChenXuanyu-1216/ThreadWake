@@ -22,7 +22,7 @@ VERSION = "1.6.12"
 TOOL = ROOT / ".gitnexus" / "tool"
 CLI = TOOL / "node_modules" / "gitnexus" / "dist" / "cli" / "index.js"
 REPORT = ROOT / ".gitnexus" / "gate-report.json"
-TEST_DIRS = ["tests", "workspace"]
+TEST_DIRS = ["tests"]
 BLOCKING_RISK = {"high", "critical"}
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 

@@ -10,9 +10,9 @@ import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
 
-from .runtime import event_type, register_rule, rule_name
-from .store import Workspace
-from .server import Handler
+from threadwake.workspace.dispatch import event_type, register_rule, rule_name
+from threadwake.workspace.store import Workspace
+from threadwake.web.server import Handler
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -31,12 +31,12 @@ class WorkspaceTests(unittest.TestCase):
                 project = store.add_project(str(base), "Project")
                 task = {"project": project["id"], "title": "Report", "prompt": "Summarize results", "mode": "read",
                         "start": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(), "interval": 0}
-                with patch("workspace.runtime.wait_rule"):
+                with patch("threadwake.workspace.dispatch.wait_rule"):
                     once = store.schedule(task)
                     recurring = store.schedule(dict(task, interval=1440))
                     paused = store.schedule(dict(task, mode="edit"))
                     long_tasks = [store.schedule(dict(task, prompt="😀" * 4000)) for _ in range(24)]
-                script = Path(__file__).with_name("test_scheduler.mjs")
+                script = Path(__file__).with_name("workspace-scheduler.mjs")
                 result = subprocess.run(["node", "--disable-warning=ExperimentalWarning", str(script),
                                          str(hub), once["session"], recurring["session"], paused["session"],
                                          rule_name(project["id"], "edit"), *(row["session"] for row in long_tasks)],
@@ -56,9 +56,9 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertEqual(detail["runs"], [])
 
     def test_github_lists_repositories_as_the_active_account(self):
-        from .github import account
+        from threadwake.github.account import account
 
-        with patch("workspace.github.executable", return_value="gh"), patch("workspace.github.gh_json", side_effect=[
+        with patch("threadwake.github.account.executable", return_value="gh"), patch("threadwake.github.account.gh_json", side_effect=[
             {"login": "alex", "name": "Alex"},
             [[{"name": "notes", "full_name": "alex/notes", "private": True}],
              [{"name": "shared", "full_name": "team/shared", "private": False}]],
@@ -124,11 +124,11 @@ class WorkspaceTests(unittest.TestCase):
                 project = work.add_project(str(folder), "Research")
                 self.assertEqual(project, work.add_project(str(folder), "Duplicate"))
                 session = work.add_session(project["id"], "read")
-                with patch("workspace.store.dispatch", side_effect=ValueError("offline")):
+                with patch("threadwake.workspace.store.dispatch", side_effect=ValueError("offline")):
                     with self.assertRaisesRegex(ValueError, "offline"):
                         work.send(session["id"], "a" * 32, "Study the data")
                 self.assertEqual(work.detail(session["id"])["messages"][0]["state"], "failed")
-                with patch("workspace.store.dispatch", return_value=42) as send:
+                with patch("threadwake.workspace.store.dispatch", return_value=42) as send:
                     work.send(session["id"], "a" * 32, "Study the data")
                     work.send(session["id"], "a" * 32, "Study the data")
                     self.assertEqual(send.call_count, 1)
@@ -153,7 +153,7 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertTrue(register_rule(config, project, "read"))
                 self.assertFalse(register_rule(config, project, "read"))
                 (hub / "rules.json").write_text(json.dumps(config), encoding="utf-8")
-                script = Path(__file__).with_name("test_roundtrip.mjs")
+                script = Path(__file__).with_name("workspace-roundtrip.mjs")
                 result = subprocess.run(["node", "--disable-warning=ExperimentalWarning", str(script),
                                          str(hub), rule_name(project["id"], "read"), event_type(project["id"], "read"),
                                          session["id"], other["id"]], capture_output=True, encoding="utf-8")
