@@ -14,7 +14,7 @@ Double-click `Threadwake-Workspace.pyw` (or run `python threadwake.py app`) to o
 
 ## GitHub repositories
 
-Open **GitHub repositories** to see repositories available to your active GitHub CLI account. Install GitHub CLI if prompted, then choose **Connect GitHub** to sign in and **Refresh** after sign-in completes. Under a repository, choose **Link local folder** and enter the path of a checkout whose `origin` matches that repository. Credentials stay with GitHub CLI.
+Open **GitHub** to see repositories available to your active GitHub CLI account. Install GitHub CLI if prompted, then choose **Connect GitHub** to sign in and **Refresh** after sign-in completes. Under a repository, choose **Link local folder** and enter the path of a checkout whose `origin` matches that repository. Credentials stay with GitHub CLI.
 
 ## Scheduled tasks
 
