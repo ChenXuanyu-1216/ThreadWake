@@ -1,0 +1,126 @@
+"""The PR reviews page's service and its HTTP routes, with the hub simulated."""
+import json
+import os
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+import urllib.error
+import urllib.request
+
+from threadwake.github import reviews
+from threadwake.web.server import Server
+from threadwake.workspace.store import Workspace
+
+
+STATE = {"lines": [
+    {"id": "github-poll:alex/notes", "next": "2026-12-02T10:15:00.000Z", "every": "every 15 minutes", "paused": None},
+    {"id": "github-review:alex/notes", "next": None},
+    {"id": "github-poll:team/app", "next": "2026-12-02T10:30:00.000Z", "paused": {"by": "owner"}},
+    {"id": "project-review", "next": None},
+], "cards": [], "recentCards": [], "runs": [], "agents": []}
+
+
+class ReviewServiceTests(unittest.TestCase):
+    def test_repositories_come_from_registered_poll_rules(self):
+        repos = reviews.repositories(STATE)
+        self.assertEqual([r["repo"] for r in repos], ["alex/notes", "team/app"])
+        self.assertEqual(repos[0]["review"]["id"], "github-review:alex/notes")
+        self.assertIsNone(repos[1]["review"], "a half-registered workflow still lists its poller")
+        self.assertEqual(reviews.repositories(None), [])
+
+    def test_history_poll_and_report_validate_input_before_calling_the_hub(self):
+        with patch("threadwake.github.reviews.hub_call", return_value={"runs": []}) as hub:
+            reviews.history("Alex/Notes", "review")
+            reviews.history("alex/notes", "poll", 40)
+            reviews.poll_now("alex/notes")
+        self.assertEqual([c.args for c in hub.call_args_list], [
+            ("/v1/runs?rule=github-review%3Aalex%2Fnotes",),
+            ("/v1/runs?rule=github-poll%3Aalex%2Fnotes&before=40",),
+            ("/v1/rules/github-poll%3Aalex%2Fnotes/run", {}),
+        ])
+        with patch("threadwake.github.reviews.hub_call") as hub:
+            for call in (lambda: reviews.history("../etc", "review"), lambda: reviews.history("a/b", "comment"),
+                         lambda: reviews.history("a/b", "poll", 0), lambda: reviews.poll_now("a b/c"),
+                         lambda: reviews.add("a/b", 5), lambda: reviews.report(0), lambda: reviews.report(None)):
+                with self.assertRaises(ValueError):
+                    call()
+            hub.assert_not_called()
+
+    def test_enable_registers_through_the_checked_rules_writer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory) / "autoloop"
+            home.mkdir()
+            (home / "rules.json").write_text(json.dumps({
+                "sources": {"local": {"name": "Local"}}, "channels": {}, "rules": [],
+                "agents": {"codex": {"name": "Codex", "worker": "w", "use": "codex", "access": "edit"}},
+            }), encoding="utf-8")
+            with patch.dict(os.environ, THREADWAKE_LOOP_HOME=str(home)), patch("threadwake.hub.rules.check") as check, \
+                    patch("threadwake.github.workflow.GITHUB_DATA", Path(directory) / "evidence"):
+                result = reviews.add("Alex/Notes", 30)
+                again = reviews.add("alex/notes", 30)
+            self.assertEqual((result["repo"], result["changed"], again["changed"]), ("alex/notes", True, False))
+            self.assertEqual(check.call_count, 1)
+            saved = json.loads((home / "rules.json").read_text(encoding="utf-8"))
+            poll = next(r for r in saved["rules"] if r["name"] == "github-poll:alex/notes")
+            self.assertEqual(poll["when"], {"cron": "*/30 * * * *"})
+            poller = saved["agents"][poll["to"]]["command"]
+            self.assertTrue(poller[1].endswith(os.path.join("threadwake", "github", "poll.py")))
+            self.assertEqual(Path(poll["cwd"]).parent, (Path(directory) / "evidence").resolve())
+
+
+class ReviewRouteTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        env = patch.dict(os.environ, THREADWAKE_LOOP_HOME=str(self.base / "hub"))
+        env.start()
+        self.addCleanup(env.stop)
+        self.server = Server(0, Workspace(self.base / "workspace.db"), self.base / "runs.db")
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def call(self, path, body=None):
+        headers = {"X-Threadwake-Token": self.server.token}
+        data = None
+        if body is not None:
+            headers.update({"Content-Type": "application/json", "Origin": self.server.origin})
+            data = json.dumps(body).encode()
+        request = urllib.request.Request(self.server.origin + path, data=data, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read())
+
+    def test_overview_reports_an_offline_hub_without_failing(self):
+        code, body = self.call("/api/overview")
+        self.assertEqual(code, 200)
+        self.assertEqual((body["hub"], body["reviews"]), ({"online": False}, []))
+        self.assertEqual(body["history"]["code"], "missing_database")
+
+    def test_overview_lists_review_repositories_when_the_hub_is_online(self):
+        with patch("threadwake.web.api.hub_state", return_value=STATE):
+            _, body = self.call("/api/overview")
+        self.assertTrue(body["hub"]["online"])
+        self.assertEqual([r["repo"] for r in body["reviews"]], ["alex/notes", "team/app"])
+
+    def test_review_routes(self):
+        page = {"runs": [{"id": 7, "state": "done"}], "nextBefore": None}
+        with patch("threadwake.github.reviews.hub_call", return_value=page) as hub:
+            self.assertEqual(self.call("/api/reviews/runs?repo=alex/notes&kind=review"), (200, page))
+            self.assertEqual(self.call("/api/reviews/poll", {"repo": "alex/notes"})[0], 200)
+        self.assertEqual(hub.call_count, 2)
+        self.assertEqual(self.call("/api/reviews/runs?repo=alex/notes&kind=review&before=x")[0], 400)
+        code, body = self.call("/api/reviews/report?run=5")
+        self.assertEqual(code, 400)
+        self.assertIn("No local worker output", body["error"])
+        self.assertEqual(self.call("/api/reviews/enable", {"repo": "not a repo"})[0], 400)
+        self.assertEqual(self.call("/api/nope")[0], 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

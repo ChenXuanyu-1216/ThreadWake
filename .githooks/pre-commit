@@ -1,0 +1,11 @@
+#!/bin/sh
+# Every commit must pass the GitNexus screening gate. See AGENTS.md.
+# Enable once per clone:  git config core.hooksPath .githooks
+# Acknowledged HIGH/CRITICAL risk:  GITNEXUS_ACCEPT_RISK="reason" git commit ...
+cd "$(git rev-parse --show-toplevel)" || exit 1
+PY=python
+command -v python >/dev/null 2>&1 || PY=python3
+if [ -n "$GITNEXUS_ACCEPT_RISK" ]; then
+  exec "$PY" scripts/gitnexus_gate.py --scope staged --accept-risk "$GITNEXUS_ACCEPT_RISK"
+fi
+exec "$PY" scripts/gitnexus_gate.py --scope staged

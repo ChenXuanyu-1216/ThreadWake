@@ -1,16 +1,16 @@
-# Threadwake Workspace
+# The Threadwake app
 
-This adds a project-centered browser interface to your existing Threadwake installation. The Agent Autoloop hub remains responsible for executing Codex tasks, scheduling background work and resuming sessions after decisions.
+One browser app for your Threadwake installation: **Sessions**, **Tasks**, **PR reviews**, **Run history** and **GitHub**. The Agent Autoloop hub remains responsible for executing Codex tasks, scheduling background work and resuming sessions after decisions.
 
-## Open the workspace
+## Open the app
 
-Double-click `Threadwake-Workspace.pyw` to open the local browser page at `http://127.0.0.1:8766/`. Python 3.10+, Node 24+ and Codex CLI are the same prerequisites as the existing Threadwake commands. Sign in to Codex if needed.
+Double-click `Threadwake-Workspace.pyw` (or run `python threadwake.py app`) to open the local browser page at `http://127.0.0.1:8766/`. Python 3.10+, Node 24+ and Codex CLI are the same prerequisites as the existing Threadwake commands. Sign in to Codex if needed.
 
 1. Click **Start hub** if the status is offline. This starts Threadwake's existing Windows sign-in service. If the repository was renamed from RunLedger to ThreadWake, it also repairs the known previous project-review and GitHub rule paths when their replacements exist.
-2. Select **Add workspace** and paste an absolute local project folder, such as `D:\我的项目\DailyBoss` or `D:\我的项目\my-project`. Git is optional for an added workspace.
-3. Start a session. Select **Read & analyze** for read-only access or **Workspace edits** to permit edits in the selected project folder.
+2. In **Sessions**, choose **+** next to Projects and paste an absolute local project folder, such as `D:\我的项目\DailyBoss` or `D:\我的项目\my-project`. Git is optional.
+3. Choose **+** next to Sessions. Pick **Read and analyze** for read-only access, or **Edit files** to let Codex edit the project folder.
 4. Send a task or question. Codex receives it in its workspace through the persistent hub. Continue with follow-up messages in the same session. The composer accepts up to 4,000 characters.
-5. Use the Activity panel to answer decision cards, view command evidence, stop a running or queued task, and inspect existing automation schedules.
+5. The session appears as one thread: your messages, Codex runs with their commands, and decisions. Answer a decision in the thread or under **Waiting for you**. Stop a running or queued run from its entry in the thread.
 
 ## GitHub repositories
 
@@ -22,17 +22,21 @@ Open **Tasks** and select **Schedule task**. Choose a project, the agent's acces
 
 The workspace interprets the start time in your browser's time zone. The hub checks for due tasks every minute. After downtime, a repeating schedule queues one missed occurrence and advances to its next regular time. A one-time task shows **Dispatched** once its message is queued locally. If the hub skips it, the task shows **Scheduled delivery failed** and its session explains how to run it again. Pausing or cancelling a schedule leaves already queued messages in place.
 
-The hub keeps running independently of the browser and workspace interface. **Close workspace** stops the browser interface server while leaving the hub running. Reopen it by double-clicking the launcher.
+The hub keeps running independently of the browser and workspace interface. **Close app** stops the browser interface server while leaving the hub running. Reopen it by double-clicking the launcher.
 
 Workspace metadata lives in `~/.runledger/autoloop-workspace.db` by default. Existing hub runs and decision records remain in the hub database. Completed Codex answers and command evidence are cached when a session is viewed. Uncached worker output is subject to the engine's existing log retention policy.
+
+## PR reviews and run history
+
+**PR reviews** replaces the 1.x Tk workbench, and **Run history** replaces the 1.x dashboard. Both are described in [README.md](README.md).
 
 ## Development tests
 
 From the Threadwake directory, run:
 
 ```powershell
-python -m unittest -v workspace.test_workspace
-node --check workspace/static/app.js
+python -m unittest discover -s tests -t . -v
+python scripts/gitnexus_gate.py --scope compare --base-ref main
 ```
 
 The tests use temporary databases and the real hub kernel to verify routing, session resumption and scheduled dispatch. They simulate Codex results and GitHub responses.

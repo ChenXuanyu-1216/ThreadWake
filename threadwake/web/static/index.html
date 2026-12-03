@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="threadwake-token" content="__THREADWAKE_TOKEN__">
+  <title>Threadwake</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <div class="shell">
+    <header class="rail">
+      <a class="brand" href="#sessions" aria-label="Threadwake home">
+        <img src="/icon.svg" alt="" width="30" height="30"><span>Threadwake</span>
+      </a>
+      <nav class="nav" aria-label="Pages">
+        <a href="#sessions" data-page="sessions">Sessions <span class="count" id="count-sessions"></span></a>
+        <a href="#tasks" data-page="tasks">Tasks <span class="count" id="count-tasks"></span></a>
+        <a href="#reviews" data-page="reviews">PR reviews <span class="count" id="count-reviews"></span></a>
+        <a href="#history" data-page="history">Run history <span class="count" id="count-history"></span></a>
+        <a href="#github" data-page="github">GitHub</a>
+      </nav>
+      <div class="hub" id="hub">
+        <p class="hub-line"><span class="dot" id="hub-dot"></span><span id="hub-status">Checking the hub</span></p>
+        <button type="button" id="start-hub" class="small">Start hub</button>
+        <button type="button" id="close-app" class="quiet small">Close app</button>
+      </div>
+    </header>
+
+    <div class="content" id="content" tabindex="-1">
+      <div id="notice" class="notice" role="status" hidden></div>
+
+      <section class="page page-sessions" id="page-sessions" aria-labelledby="session-title">
+        <aside class="lists" aria-label="Projects and sessions">
+          <div class="list-head"><h2>Projects</h2><button type="button" class="icon" id="add-project" aria-label="Add project" title="Add project">+</button></div>
+          <nav id="project-list" class="pick-list" aria-label="Projects"></nav>
+          <div class="list-head"><h2>Sessions</h2><button type="button" class="icon" id="new-session" aria-label="New session" title="New session">+</button></div>
+          <nav id="session-list" class="pick-list grow" aria-label="Sessions"></nav>
+        </aside>
+        <main class="conversation">
+          <header class="conversation-head">
+            <div>
+              <h1 id="session-title">Start working</h1>
+              <p id="session-meta" class="meta"></p>
+            </div>
+            <span id="access" class="access" hidden></span>
+          </header>
+          <ol id="thread" class="thread" aria-live="polite"></ol>
+          <form id="composer" class="composer">
+            <label class="visually-hidden" for="prompt">Message to Codex</label>
+            <textarea id="prompt" maxlength="4000" rows="3" placeholder="Describe a task or ask a question about this project"></textarea>
+            <div class="composer-foot">
+              <span id="composer-hint" class="meta">Choose a project and start a session.</span>
+              <button type="submit" class="primary" id="send">Send</button>
+            </div>
+          </form>
+        </main>
+        <aside class="activity" aria-label="Activity">
+          <section>
+            <h2>Waiting for you</h2>
+            <div id="decisions"></div>
+          </section>
+          <section>
+            <h2>Hub</h2>
+            <dl class="figures">
+              <div><dt>Running</dt><dd id="fig-running">0</dd></div>
+              <div><dt>Decisions</dt><dd id="fig-waiting">0</dd></div>
+            </dl>
+            <div id="automations"></div>
+          </section>
+        </aside>
+      </section>
+
+      <section class="page page-wide" id="page-tasks" aria-labelledby="tasks-title" hidden>
+        <header class="page-head">
+          <div><h1 id="tasks-title">Tasks</h1><p class="meta">Run Codex on a schedule in any project.</p></div>
+          <button type="button" class="primary" id="schedule-task">Schedule task</button>
+        </header>
+        <div id="task-list" class="rows"></div>
+        <h2 class="section-title">Other hub schedules</h2>
+        <div id="native-task-list" class="rows"></div>
+      </section>
+
+      <section class="page page-split" id="page-reviews" aria-labelledby="reviews-title" hidden>
+        <aside class="lists">
+          <div class="list-head"><h2>Repositories</h2></div>
+          <nav id="review-repos" class="pick-list" aria-label="Repositories"></nav>
+          <form id="review-form" class="inline-form">
+            <label for="review-repo">Add a public repository</label>
+            <input id="review-repo" placeholder="owner/name" autocomplete="off" spellcheck="false" required pattern="[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.\-]{1,100}">
+            <label for="review-every">Check for new PRs</label>
+            <select id="review-every"><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option></select>
+            <button type="submit" class="primary">Enable PR reviews</button>
+          </form>
+        </aside>
+        <main class="review-main" id="review-main"></main>
+      </section>
+
+      <section class="page page-split" id="page-history" aria-labelledby="history-title" hidden>
+        <aside class="lists history-list">
+          <h1 id="history-title" class="visually-hidden">Run history</h1>
+          <form id="history-filters" class="filters" role="search">
+            <label class="visually-hidden" for="history-search">Search prompts, answers and folders</label>
+            <input type="search" id="history-search" placeholder="Search prompts and answers" maxlength="500" autocomplete="off" spellcheck="false">
+            <label class="visually-hidden" for="history-state">Status</label>
+            <select id="history-state"><option value="">All statuses</option><option value="completed">Completed</option><option value="failed">Failed</option><option value="running">Running</option></select>
+          </form>
+          <p id="history-meta" class="meta"></p>
+          <nav id="history-runs" class="pick-list grow" aria-label="Runs, newest first"></nav>
+          <button type="button" id="history-more" class="quiet" hidden>Load more</button>
+        </aside>
+        <main class="history-detail" id="history-detail"></main>
+      </section>
+
+      <section class="page page-wide" id="page-github" aria-labelledby="github-title" hidden>
+        <header class="page-head">
+          <div><h1 id="github-title">GitHub</h1><p class="meta">Link your repositories to local checkouts. Sign-in stays with GitHub CLI.</p></div>
+          <button type="button" id="refresh-github">Refresh</button>
+        </header>
+        <div id="github-connection" class="connection"></div>
+        <div id="repo-list" class="rows"></div>
+      </section>
+    </div>
+  </div>
+
+  <dialog id="project-dialog" aria-labelledby="project-dialog-title">
+    <form id="project-form" method="dialog">
+      <h2 id="project-dialog-title">Add a project</h2>
+      <label for="folder">Local folder</label>
+      <input id="folder" placeholder="D:\code\my-project" required>
+      <input id="expected-repo" type="hidden">
+      <label for="project-name">Display name (optional)</label>
+      <input id="project-name" maxlength="80">
+      <p class="meta">Codex works inside this folder. Git is optional.</p>
+      <div class="dialog-actions"><button type="button" data-close="project-dialog">Cancel</button><button type="submit" class="primary">Add project</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="session-dialog" aria-labelledby="session-dialog-title">
+    <form id="session-form" method="dialog">
+      <h2 id="session-dialog-title">New session</h2>
+      <fieldset class="choices">
+        <legend class="visually-hidden">What Codex may do</legend>
+        <label class="choice"><input type="radio" name="mode" value="read" checked><span><strong>Read and analyze</strong><small>Inspect files, answer questions and review work.</small></span></label>
+        <label class="choice"><input type="radio" name="mode" value="edit"><span><strong>Edit files</strong><small>Codex may change files in this project.</small></span></label>
+      </fieldset>
+      <div class="dialog-actions"><button type="button" data-close="session-dialog">Cancel</button><button type="submit" class="primary">Start session</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="schedule-dialog" aria-labelledby="schedule-dialog-title">
+    <form id="schedule-form" method="dialog">
+      <h2 id="schedule-dialog-title">Schedule a task</h2>
+      <label for="task-project">Project</label><select id="task-project" required></select>
+      <label for="task-title">Name</label><input id="task-title" maxlength="80" required placeholder="Morning progress report">
+      <label for="task-prompt">Instructions for Codex</label><textarea id="task-prompt" rows="4" maxlength="4000" required></textarea>
+      <div class="two">
+        <div><label for="task-start">First run (your time)</label><input id="task-start" type="datetime-local" required></div>
+        <div><label for="task-repeat">Repeat</label><select id="task-repeat"><option value="0">Once</option><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option><option value="1440">Every day</option><option value="10080">Every week</option></select></div>
+      </div>
+      <label for="task-mode">Codex may</label><select id="task-mode"><option value="read">Read and analyze</option><option value="edit">Edit files</option></select>
+      <div class="dialog-actions"><button type="button" data-close="schedule-dialog">Cancel</button><button type="submit" class="primary">Schedule task</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
