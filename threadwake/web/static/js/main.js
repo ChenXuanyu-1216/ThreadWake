@@ -2,7 +2,7 @@
 "use strict";
 
 import { $, h } from "./dom.js";
-import { api, app, notify, perform } from "./state.js";
+import { api, app, claudeStatus, notify, perform } from "./state.js";
 import * as github from "./pages/github.js";
 import * as history from "./pages/history.js";
 import * as reviews from "./pages/reviews.js";
@@ -34,6 +34,11 @@ function renderShell() {
   $("count-reviews").textContent = repos.length || "";
   $("hub-dot").classList.toggle("online", Boolean(hub.online));
   $("hub-status").textContent = hub.online ? "Hub running" : "Hub stopped";
+  const claude = claudeStatus();
+  $("claude-dot").className = "dot " + ({ ready: "online", checking: "pending", signed_out: "warn" }[claude.state] || "");
+  $("claude-status").textContent = { ready: "Claude Code ready", checking: "Checking Claude Code",
+    signed_out: "Claude Code signed out", missing: "Claude Code not found" }[claude.state] || "Claude Code unavailable";
+  $("claude-line").title = claude.message;
   $("start-hub").hidden = Boolean(hub.online);
   $("start-hub").disabled = app.busy;
   document.body.classList.toggle("is-busy", app.busy);

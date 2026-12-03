@@ -1,9 +1,9 @@
-// Sessions: projects, their Codex sessions, and each session drawn as one thread of events.
+// Sessions: projects, their Codex and Claude Code sessions, and each session drawn as one thread of events.
 "use strict";
 
 import { $, button, clear, empty, h, plural, stateBadge, time } from "../dom.js";
 import { markdown } from "../markdown.js";
-import { api, app, notify, perform, storage } from "../state.js";
+import { agentName, api, app, claudeStatus, notify, perform, storage } from "../state.js";
 
 let projectId = storage("tw-project");
 let sessionId = storage("tw-session");
@@ -53,7 +53,8 @@ function renderLists() {
     : h("p", { class: "meta pad" }, "No projects yet."));
   const sessions = app.model.sessions.filter((row) => row.project === projectId);
   clear($("session-list"), sessions.length ? sessions.map((item) =>
-    pick(item.title, item.mode === "edit" ? "Edits files" : "Read only", item.id === sessionId, () => openSession(projectId, item.id)))
+    pick(item.title, `${agentName(item.agent)}, ${item.mode === "edit" ? "edits files" : "read only"}${item.handoff ? ", hand-off" : ""}`, item.id === sessionId,
+      () => openSession(projectId, item.id)))
     : h("p", { class: "meta pad" }, projectId ? "No sessions in this project." : ""));
 }
 
@@ -64,20 +65,65 @@ function renderHeader() {
   $("access").hidden = !current;
   $("access").textContent = current?.mode === "edit" ? "Edits files" : "Read only";
   $("access").dataset.mode = current?.mode || "";
+  $("agent-badge").hidden = !current;
+  $("agent-badge").textContent = agentName(current?.agent);
+  const toggle = $("cross-review-toggle");
+  const reviewer = current?.agent === "claude" ? "codex" : "claude";
+  $("handoff-badge").hidden = !current?.handoff;
+  $("handoff-badge").title = `${agentName(current?.agent)} may pass sub-tasks to ${agentName(reviewer)}, which answers read-only.`;
+  toggle.hidden = !current;
+  toggle.setAttribute("aria-pressed", String(Boolean(current?.cross_review)));
+  toggle.textContent = current?.cross_review ? "Cross-review on" : "Cross-review off";
+  toggle.title = `${agentName(reviewer)} checks each finished answer read-only.`;
+  // Turning it on registers the reviewer with the hub, which must be running, and Claude Code must be ready.
+  toggle.disabled = app.busy || (!current?.cross_review && (!app.model.hub.online || !agentReady(reviewer)));
 }
 
 function commandsBlock(commands) {
   if (!commands?.length) return null;
-  const failed = commands.filter((c) => c.exit_code !== 0 && c.exit_code !== null && c.exit_code !== undefined).length;
+  const unknown = (c) => c.exit_code === null || c.exit_code === undefined;
+  const failed = commands.filter((c) => c.failed || (c.exit_code !== 0 && !unknown(c))).length;
   return h("details", { class: "commands" },
     h("summary", {}, plural(commands.length, "command") + (failed ? `, ${failed} failed` : "")),
-    h("ol", {}, commands.map((c) => h("li", { class: c.exit_code === 0 ? "" : "nonzero" },
+    // Claude Code reports whether a command failed, not its exit code.
+    h("ol", {}, commands.map((c) => h("li", { class: c.exit_code === 0 || (unknown(c) && c.failed === false) ? "" : "nonzero" },
       h("code", {}, c.command || "command"),
-      h("span", { class: "exit" }, c.exit_code === null || c.exit_code === undefined ? "exit unknown" : `exit ${c.exit_code}`)))));
+      h("span", { class: "exit" }, !unknown(c) ? `exit ${c.exit_code}` : c.failed ? "failed" : c.failed === false ? "succeeded" : "exit unknown")))));
 }
 
 function knot(kind, head, body, extra) {
   return h("li", { class: `knot knot-${kind}` }, h("div", { class: "knot-head" }, head), body, extra);
+}
+
+function agentReady(agent) {
+  return agent !== "claude" || claudeStatus().state === "ready";
+}
+
+function openSessionDialog() {
+  const claude = claudeStatus();
+  const ready = claude.state === "ready";
+  $("agent-claude").disabled = !ready;
+  if (!ready && $("agent-claude").checked) $("session-form").elements.agent.value = "codex";
+  $("claude-choice-note").textContent = ready ? "Your own Claude Code and its sign-in." : claude.message;
+  sessionNotes();
+  $("session-dialog").showModal();
+}
+
+function sessionNotes() {
+  const form = $("session-form").elements;
+  $("claude-edit-note").hidden = !(form.agent.value === "claude" && form.mode.value === "edit");
+  const reviewer = form.agent.value === "claude" ? "codex" : "claude";
+  const box = $("cross-review-new");
+  box.disabled = !agentReady(reviewer);
+  if (box.disabled) box.checked = false;
+  $("cross-review-note").textContent = box.disabled ? `${agentName(reviewer)} is not available: ${claudeStatus().message}`
+    : `When ${agentName(form.agent.value)} finishes, ${agentName(reviewer)} checks the answer read-only. This uses more tokens.`;
+  const handoff = $("handoff-new");
+  handoff.disabled = box.disabled;
+  if (handoff.disabled) handoff.checked = false;
+  $("handoff-note").textContent = handoff.disabled ? `${agentName(reviewer)} is not available: ${claudeStatus().message}`
+    : `${agentName(form.agent.value)} may pass a sub-task to ${agentName(reviewer)}, which answers read-only. ` +
+      "Fixed for this session. This uses more tokens.";
 }
 
 function renderThread() {
@@ -87,12 +133,12 @@ function renderThread() {
   if (!sessionId || !detail || detail.session.id !== sessionId || (!detail.messages.length && !detail.runs.length)) {
     area.classList.add("is-empty");
     clear(area, h("li", {}, empty(
-      sessionId ? "What should Codex work on?" : projectId ? "Start a session" : "Add your first project",
+      sessionId ? `What should ${agentName(session()?.agent)} work on?` : projectId ? "Start a session" : "Add your first project",
       sessionId ? "Send a task or question. Replies, commands and decisions appear here as one thread."
-        : projectId ? "A session is one continuing Codex conversation in this project."
-        : "Point Threadwake at a local folder. Codex works there, and the hub keeps working while this page is closed.",
+        : projectId ? "A session is one continuing conversation with Codex or Claude Code in this project."
+        : "Point Threadwake at a local folder. Your agents work there, and the hub keeps working while this page is closed.",
       sessionId ? null : button(projectId ? "New session" : "Add project",
-        () => projectId ? $("session-dialog").showModal() : openProjectDialog(), { class: "primary" }))));
+        () => projectId ? openSessionDialog() : openProjectDialog(), { class: "primary" }))));
     return;
   }
   area.classList.remove("is-empty");
@@ -111,10 +157,12 @@ function renderThread() {
     }
     if (kind === "run") {
       const active = row.state === "claimed" || row.state === "queued";
+      const review = row.kind === "review";
+      const handoff = row.kind === "handoff";
       const content = row.answer ? markdown(row.answer)
         : h("p", { class: "plain muted" }, row.summary || row.error || (row.state === "claimed" ? "Working on it." : "Waiting for a worker."));
-      return knot(active ? "active" : row.state === "failed" ? "failed" : "run",
-        [h("strong", {}, `Codex run ${row.id}`), time(row.created_at), stateBadge(row.state)],
+      return knot(active ? "active" : row.state === "failed" ? "failed" : review ? "review" : handoff ? "handoff" : "run",
+        [h("strong", {}, `${agentName(row.agent)} ${review ? "review" : handoff ? "sub-task" : "run"} ${row.id}`), time(row.created_at), stateBadge(row.state)],
         content,
         [commandsBlock(row.commands), active ? button("Stop run", () => perform("/api/stop", { run: row.id }), { class: "small" }) : null]);
     }
@@ -158,7 +206,7 @@ function controls() {
   $("send").disabled = app.busy || !sessionId || !online || !$("prompt").value.trim();
   $("composer-hint").textContent = !sessionId ? "Choose a project and start a session."
     : !online ? "Start the hub to send messages."
-    : app.busy ? "Sending." : "Ctrl+Enter sends. Codex keeps working if you close this page.";
+    : app.busy ? "Sending." : `Ctrl+Enter sends. ${agentName(session()?.agent)} keeps working if you close this page.`;
 }
 
 export function render() {
@@ -207,7 +255,14 @@ export function setup() {
     if (!$("send").disabled) send($("prompt").value.trim());
   });
   $("add-project").addEventListener("click", () => openProjectDialog());
-  $("new-session").addEventListener("click", () => $("session-dialog").showModal());
+  $("new-session").addEventListener("click", openSessionDialog);
+  $("session-form").addEventListener("change", sessionNotes);
+  $("cross-review-toggle").addEventListener("click", () => {
+    const current = session();
+    if (!current) return;
+    perform("/api/sessions/review", { session: current.id, enabled: !current.cross_review }, (result) =>
+      notify(result.cross_review ? "Cross-review is on. The latest finished answer goes to the reviewer within a minute." : "Cross-review is off."));
+  });
   $("project-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const data = { path: $("folder").value, name: $("project-name").value, github_repo: $("expected-repo").value || null };
@@ -219,8 +274,9 @@ export function setup() {
   });
   $("session-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    const mode = new FormData(event.target).get("mode");
+    const form = new FormData(event.target);
     $("session-dialog").close();
-    perform("/api/sessions", { project: projectId, mode }, (result) => openSession(projectId, result.id));
+    perform("/api/sessions", { project: projectId, mode: form.get("mode"), agent: form.get("agent"),
+      cross_review: $("cross-review-new").checked, handoff: $("handoff-new").checked }, (result) => openSession(projectId, result.id));
   });
 }

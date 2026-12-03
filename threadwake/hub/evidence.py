@@ -1,7 +1,30 @@
-"""Read only Codex command evidence from the local worker's retained turn logs."""
+"""Read command evidence from the local worker's retained turn logs, written by Codex or Claude Code."""
 import json
 from pathlib import Path
 import re
+
+# Claude Code's `stream-json` lines. Codex's JSON events use other type names, so both parse from one loop.
+CLAUDE_EVENTS = {"system", "assistant", "user", "result"}
+
+
+def claude_event(event, record, bash):
+    """Record a Claude Code session id and its Bash commands. Claude reports no exit code, only whether it failed."""
+    if event.get("type") == "system" and event.get("subtype") == "init":
+        record["thread"] = event.get("session_id") or record["thread"]
+    message = event.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, list):
+        return
+    for block in content:
+        if not isinstance(block, dict):
+            continue
+        if event["type"] == "assistant" and block.get("type") == "tool_use" and block.get("name") == "Bash":
+            arguments = block.get("input") if isinstance(block.get("input"), dict) else {}
+            command = {"command": arguments.get("command"), "exit_code": None, "failed": False}
+            record["commands"].append(command)
+            bash[block.get("id")] = command
+        elif event["type"] == "user" and block.get("type") == "tool_result" and block.get("tool_use_id") in bash:
+            bash[block["tool_use_id"]]["failed"] = block.get("is_error") is True
 
 
 def read_turns(home: Path, run: int, *, include_answer=False):
@@ -20,6 +43,7 @@ def read_turns(home: Path, run: int, *, include_answer=False):
         record = {"attempt": attempt, "turn": turn, "thread": None, "commands": [], "exit_code": None}
         answer = None
         completed = False
+        bash = {}
         with path.open(encoding="utf-8", errors="replace") as stream:
             for line in stream:
                 try:
@@ -38,6 +62,11 @@ def read_turns(home: Path, run: int, *, include_answer=False):
                         answer = item.get("text")
                     elif event.get("type") == "turn.completed":
                         completed = True
+                if event.get("type") in CLAUDE_EVENTS:
+                    claude_event(event, record, bash)
+                    if event.get("type") == "result":
+                        succeeded = event.get("subtype") == "success" and not event.get("is_error")
+                        answer, completed = (event.get("result"), True) if succeeded else (None, False)
         exit_file = path.with_name(f"exit-{turn}")
         if exit_file.is_file():
             value = exit_file.read_text().strip()

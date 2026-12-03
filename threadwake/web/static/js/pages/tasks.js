@@ -1,12 +1,12 @@
-// Tasks: scheduled Codex work across projects, plus the hub's other schedules.
+// Tasks: scheduled Codex or Claude Code work across projects, plus the hub's other schedules.
 "use strict";
 
 import { $, button, clear, empty, h, stateBadge, time } from "../dom.js";
-import { app, perform } from "../state.js";
+import { agentName, app, claudeStatus, perform } from "../state.js";
 import { openProjectDialog, openSession, project } from "./sessions.js";
 
 const REPEATS = { 0: "Once", 15: "Every 15 minutes", 30: "Every 30 minutes", 60: "Every hour", 1440: "Every day", 10080: "Every week" };
-const STATES = { active: "Scheduled", paused: "Paused", finished: "Sent to Codex", failed: "Delivery failed", cancelled: "Cancelled" };
+const STATES = { active: "Scheduled", paused: "Paused", finished: "Sent", failed: "Delivery failed", cancelled: "Cancelled" };
 
 function action(label, id, verb, native = false) {
   return button(label, () => perform(native ? "/api/automations/action" : "/api/schedules/action", { id, action: verb }), {
@@ -23,7 +23,7 @@ export function render() {
     return h("article", { class: "row" },
       h("div", { class: "row-main" },
         h("h3", {}, task.title),
-        h("p", { class: "meta" }, `${name}, ${REPEATS[task.interval_minutes] || "custom"}, ${task.mode === "edit" ? "edits files" : "read only"}`),
+        h("p", { class: "meta" }, `${name}, ${agentName(task.agent)}, ${REPEATS[task.interval_minutes] || "custom"}, ${task.mode === "edit" ? "edits files" : "read only"}`),
         h("p", { class: "plain clamp" }, task.prompt)),
       h("div", { class: "row-side" },
         h("span", { class: `badge badge-${task.state}` }, STATES[task.state] || task.state),
@@ -58,6 +58,11 @@ export function setup() {
     const start = new Date(Date.now() + 5 * 60 * 1000);
     start.setMinutes(start.getMinutes() - start.getTimezoneOffset());
     $("task-start").value = start.toISOString().slice(0, 16);
+    const claude = claudeStatus();
+    const option = $("task-agent").querySelector('option[value="claude"]');
+    option.disabled = claude.state !== "ready";
+    option.textContent = claude.state === "ready" ? "Claude Code" : `Claude Code (${claude.message})`;
+    if (option.disabled) $("task-agent").value = "codex";
     $("schedule-dialog").showModal();
   });
   $("schedule-form").addEventListener("submit", (event) => {
@@ -65,6 +70,7 @@ export function setup() {
     const data = {
       project: $("task-project").value, title: $("task-title").value, prompt: $("task-prompt").value,
       start: new Date($("task-start").value).toISOString(), interval: Number($("task-repeat").value), mode: $("task-mode").value,
+      agent: $("task-agent").value,
     };
     $("schedule-dialog").close();
     perform("/api/schedules", data, () => { $("task-title").value = ""; $("task-prompt").value = ""; });

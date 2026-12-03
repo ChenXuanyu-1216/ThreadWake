@@ -6,13 +6,18 @@ import { $ } from "./dom.js";
 const token = document.querySelector('meta[name="threadwake-token"]').content;
 
 export const app = {
-  model: { projects: [], sessions: [], schedules: [], hub: { online: false }, reviews: [], history: {} },
+  model: { projects: [], sessions: [], schedules: [], hub: { online: false }, reviews: [], history: {}, agents: {} },
   page: "sessions",
   busy: false,
   closed: false,
   render: () => {},   // set by main.js: re-render the current page from app.model
   refresh: async () => {},
 };
+
+export const AGENTS = { codex: "Codex", claude: "Claude Code" };
+export const agentName = (agent) => AGENTS[agent] || AGENTS.codex;
+/** Claude Code's availability from the last overview: checking, missing, signed_out or ready. */
+export const claudeStatus = () => app.model.agents?.claude || { state: "checking", message: "Checking Claude Code." };
 
 export class ApiError extends Error {
   constructor(message, status, code) {
