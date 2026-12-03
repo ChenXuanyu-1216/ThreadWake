@@ -1,0 +1,4 @@
+# Local, untracked copies and archives must not pollute the code graph.
+Threadwake-Workspace-Update-v2/
+*.zip
+.threadwake/
