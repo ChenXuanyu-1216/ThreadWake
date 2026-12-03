@@ -14,7 +14,11 @@ from ..hub.evidence import read_turns
 from .dispatch import AGENTS, event_type, other_agent, review_event_type, review_rule_name, rule_name
 from .store import Workspace
 
-REVIEW_ANSWER_LIMIT = 12000
+# The hub refuses an event whose detail is longer than this, and with it the scheduler's whole receipt.
+DETAIL_LIMIT = 4000
+REQUEST_LIMIT = 800
+COMMAND_LIMIT = 120
+COMMAND_ROOM = 1000
 REVIEWS_PER_TICK = 5
 
 
@@ -35,23 +39,35 @@ def finished_answer(db, hub, run):
     return answer or run["summary"] or "(The agent left no answer.)", [c for turn in turns for c in turn["commands"]]
 
 
+def clip(text, limit):
+    if len(text) <= limit:
+        return text
+    note = " [truncated]"
+    return text[:max(0, limit - len(note))] + note
+
+
 def review_detail(db, hub, session, run):
+    """What the reviewer reads, within the hub's limit: the request and commands are capped, the answer gets the rest."""
     author = AGENTS[session["agent"]]
     request = db.execute("SELECT prompt FROM messages WHERE session=? ORDER BY created DESC, rowid DESC LIMIT 1",
                          (session["id"],)).fetchone()
     answer, commands = finished_answer(db, hub, run)
-    if len(answer) > REVIEW_ANSWER_LIMIT:
-        answer = answer[:REVIEW_ANSWER_LIMIT] + f"\n\n[Answer truncated at {REVIEW_ANSWER_LIMIT:,} characters.]"
-    lines = [f"Review {author} run {run['id']} in the session \"{session['title']}\".", "",
-             "The user's latest request:", request["prompt"] if request else "(none recorded)", "",
-             f"{author}'s final answer:", answer]
+    head = [f"Review {author} run {run['id']} in the session \"{session['title']}\".", "",
+            "The user's latest request:", clip(request["prompt"] if request else "(none recorded)", REQUEST_LIMIT), "",
+            f"{author}'s final answer:"]
+    tail = []
     if commands:
-        lines += ["", f"Commands {author} ran:"]
-        for command in commands[:50]:
+        tail = ["", f"Commands {author} ran:"]
+        for shown, command in enumerate(commands):
             outcome = (f"exit {command['exit_code']}" if command.get("exit_code") is not None
                        else "failed" if command.get("failed") else "outcome not reported")
-            lines.append(f"- {command.get('command') or 'command'} ({outcome})")
-    return "\n".join(lines)
+            line = f"- {clip(command.get('command') or 'command', COMMAND_LIMIT)} ({outcome})"
+            if sum(len(item) + 1 for item in tail) + len(line) > COMMAND_ROOM:
+                tail.append(f"- and {len(commands) - shown} more commands")
+                break
+            tail.append(line)
+    room = DETAIL_LIMIT - len("\n".join(head + [""] + tail))
+    return clip("\n".join(head + [clip(answer, room)] + tail), DETAIL_LIMIT)
 
 
 def reviews(db, facts, hub, stamp):

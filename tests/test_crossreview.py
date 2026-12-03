@@ -151,11 +151,24 @@ class SelectionTests(unittest.TestCase):
         with closing(self.work.connect()) as db:
             self.assertEqual(db.execute("SELECT state FROM cross_reviews WHERE run=11").fetchone()["state"], "failed")
 
-    def test_long_answers_are_truncated_for_the_reviewer(self):
+    def test_long_answers_are_truncated_to_the_hubs_event_limit(self):
+        # The hub refuses an event whose detail is over 4,000 characters, and with it the scheduler's whole receipt.
         self.run_row(11, "done", summary="x" * 20000)
         detail = self.reviews()[0]["detail"]
-        self.assertLess(len(detail), 14000)
+        self.assertLessEqual(len(detail), 4000)
+        self.assertIn("Fix the date parser", detail)
         self.assertIn("truncated", detail)
+
+    def test_a_long_request_and_many_commands_still_fit_the_limit(self):
+        with closing(self.work.connect()) as db, db:
+            db.execute("UPDATE messages SET prompt=? WHERE session=?", ("r" * 4000, self.session["id"]))
+            db.execute("INSERT INTO receipts VALUES(11,?,?,?)", (self.session["id"], "y" * 4000, json.dumps(
+                [{"command": "c" * 3000, "exit_code": 0} for _ in range(60)])))
+        self.run_row(11, "done")
+        detail = self.reviews()[0]["detail"]
+        self.assertLessEqual(len(detail), 4000)
+        self.assertIn("y" * 500, detail, "the answer keeps most of the room")
+        self.assertIn("more commands", detail)
 
 
 class SessionCrossReviewTests(unittest.TestCase):
