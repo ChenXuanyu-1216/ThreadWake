@@ -46,8 +46,9 @@ class Api:
             ("GET", "/api/reviews/report"): lambda q, _: reviews.report(query_int(q, "run")),
             ("POST", "/api/projects"): lambda _, d: self.workspace.add_project(d["path"], d.get("name"),
                                                                               d.get("github_repo")),
-            ("POST", "/api/sessions"): lambda _, d: self.workspace.add_session(d["project"], d["mode"],
-                                                                              d.get("agent", "codex")),
+            ("POST", "/api/sessions"): lambda _, d: self.workspace.add_session(
+                d["project"], d["mode"], d.get("agent", "codex"), d.get("cross_review", False)),
+            ("POST", "/api/sessions/review"): lambda _, d: self.workspace.set_cross_review(d["session"], d["enabled"]),
             ("POST", "/api/messages"): lambda _, d: self.workspace.send(d["session"], d["id"], d["prompt"]),
             ("POST", "/api/schedules"): lambda _, d: self.workspace.schedule(d),
             ("POST", "/api/schedules/action"): lambda _, d: self.workspace.schedule_action(d["id"], d["action"]),

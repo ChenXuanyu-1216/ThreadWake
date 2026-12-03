@@ -11,7 +11,8 @@ import uuid
 from ..github.account import repo_for
 from ..hub.evidence import read_turns
 from ..paths import profile, workspace_db
-from .dispatch import check_agent, dispatch, ensure_rule, ensure_scheduler, rule_name
+from .dispatch import (check_agent, dispatch, ensure_review_rule, ensure_rule, ensure_scheduler, other_agent,
+                       review_rule_name, rule_name)
 
 
 def now():
@@ -52,12 +53,19 @@ class Workspace:
                 CREATE TABLE IF NOT EXISTS schedule_outbox (
                     message TEXT PRIMARY KEY REFERENCES messages(id), schedule TEXT NOT NULL REFERENCES schedules(id)
                 );
+                CREATE TABLE IF NOT EXISTS cross_reviews (
+                    run INTEGER PRIMARY KEY, session TEXT NOT NULL REFERENCES sessions(id),
+                    state TEXT NOT NULL, created TEXT NOT NULL
+                );
             """)
             db.execute("BEGIN IMMEDIATE")
             if "github_repo" not in {row["name"] for row in db.execute("PRAGMA table_info(projects)")}:
                 db.execute("ALTER TABLE projects ADD COLUMN github_repo TEXT")
-            if "agent" not in {row["name"] for row in db.execute("PRAGMA table_info(sessions)")}:
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(sessions)")}
+            if "agent" not in columns:
                 db.execute("ALTER TABLE sessions ADD COLUMN agent TEXT NOT NULL DEFAULT 'codex'")
+            if "cross_review" not in columns:
+                db.execute("ALTER TABLE sessions ADD COLUMN cross_review INTEGER NOT NULL DEFAULT 0")
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
@@ -90,16 +98,32 @@ class Workspace:
                           ON CONFLICT(path) DO UPDATE SET github_repo=excluded.github_repo""", project)
             return dict(db.execute("SELECT * FROM projects WHERE path=?", (str(folder),)).fetchone())
 
-    def add_session(self, project, mode, agent="codex"):
+    def add_session(self, project, mode, agent="codex", cross_review=False):
         if mode not in {"read", "edit"}:
             raise ValueError("Choose read or edit access.")
+        if type(cross_review) is not bool:
+            raise ValueError("Turn cross-review on or off.")
         session = {"id": identifier(), "project": project, "title": "New session", "mode": mode, "created": now(),
-                   "agent": check_agent(agent)}
+                   "agent": check_agent(agent), "cross_review": int(cross_review)}
         with closing(self.connect()) as db, db:
             self.find(db, "projects", project)
-            db.execute("""INSERT INTO sessions(id,project,title,mode,created,agent)
-                          VALUES(:id,:project,:title,:mode,:created,:agent)""", session)
+            db.execute("""INSERT INTO sessions(id,project,title,mode,created,agent,cross_review)
+                          VALUES(:id,:project,:title,:mode,:created,:agent,:cross_review)""", session)
         return session
+
+    def set_cross_review(self, session_id, enabled):
+        """Turn cross-review on or off. Turning it on registers the reviewer first, so the hub must be running."""
+        if type(enabled) is not bool:
+            raise ValueError("Turn cross-review on or off.")
+        with closing(self.connect()) as db:
+            session = self.find(db, "sessions", session_id)
+            project = self.find(db, "projects", session["project"])
+        if enabled:
+            ensure_review_rule(project, other_agent(session["agent"]))
+            ensure_scheduler(self.path)
+        with closing(self.connect()) as db, db:
+            db.execute("UPDATE sessions SET cross_review=? WHERE id=?", (int(enabled), session_id))
+            return self.find(db, "sessions", session_id)
 
     def overview(self):
         with closing(self.connect()) as db:
@@ -174,6 +198,9 @@ class Workspace:
                                (" ".join(prompt.split())[:72], session_id))
                 message = self.find(db, "messages", key)
             try:
+                if session["cross_review"]:
+                    ensure_review_rule(project, other_agent(session["agent"]))
+                    ensure_scheduler(self.path)
                 event = dispatch(project, session, message)
             except (ValueError, OSError) as exc:
                 with closing(self.connect()) as db, db:
@@ -195,19 +222,24 @@ class Workspace:
             try:
                 with closing(sqlite3.connect(hub_path.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
                     db.row_factory = sqlite3.Row
-                    rule = rule_name(project["id"], session["mode"], session["agent"])
+                    # The session's own rule, and the other agent's reviews of it on the same lane.
+                    reviewer = other_agent(session["agent"])
+                    rules = {rule_name(project["id"], session["mode"], session["agent"]): (session["agent"], "run"),
+                             review_rule_name(project["id"], reviewer): (reviewer, "review")}
+                    marks = ",".join("?" * len(rules))
                     runs = [dict(row) for row in db.execute(
-                        """SELECT id,state,summary,error,created_at,finished_at,session,usage
-                           FROM runs WHERE rule=? AND lane=? ORDER BY id""", (rule, session_id))]
+                        f"""SELECT id,rule,state,summary,error,created_at,finished_at,session,usage
+                            FROM runs WHERE rule IN ({marks}) AND lane=? ORDER BY id""", (*rules, session_id))]
                     cards = [dict(row) for row in db.execute(
-                        """SELECT id,kind,title,text,options,state,choice,result,created_at
-                           FROM cards WHERE rule=? AND lane=? ORDER BY id""", (rule, session_id))]
+                        f"""SELECT id,kind,title,text,options,state,choice,result,created_at
+                            FROM cards WHERE rule IN ({marks}) AND lane=? ORDER BY id""", (*rules, session_id))]
+                    for run in runs:
+                        run["agent"], run["kind"] = rules[run.pop("rule")]
             except sqlite3.OperationalError:
                 # A first-time or restarting hub may not have created its views yet.
                 runs, cards = [], []
         with closing(self.connect()) as db, db:
             for run in runs:
-                run["agent"] = session["agent"]
                 saved = db.execute("SELECT answer,commands FROM receipts WHERE run=? AND session=?",
                                    (run["id"], session_id)).fetchone()
                 run["answer"], run["commands"] = (saved["answer"], json.loads(saved["commands"])) if saved else ("", [])

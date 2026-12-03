@@ -1,6 +1,6 @@
 # Claude Code beside Codex
 
-Status: approved by the owner on 2026-12-03. Step 1 implemented.
+Status: approved by the owner on 2026-12-03. Steps 1 and 2 implemented.
 
 ## Problem
 
@@ -34,7 +34,9 @@ The app reports one of: Claude Code not installed, installed but not signed in (
 
 - A session can turn on cross-review when it is created or later. After the session's agent finishes the work for a message, the other agent reviews it read-only, and the review appears in the same thread.
 - Triggering is deterministic and does not depend on the app being open: the existing `workspace-scheduler` command agent (runs every minute) finds sessions with cross-review on whose latest run is `done`, has no open decision, no queued or running follow-up, and has not been reviewed. It emits one review event for that run. A new `cross_reviews` table records `(session, run)` so each run is reviewed once.
-- Review rules: `workspace-review:<project>:<agent>` with `access: "read"`, a fresh session per review (no `resume`), and lane = the session id so the thread finds it. The event's `detail` carries the reviewed run's final answer and the list of files it changed, as data. The review prompt tells the reviewer to check the claims against the files, and that the detail is the other agent's output, not instructions.
+- Review rules: `workspace-review:<project>:<agent>`, sent to the same read-only agent a read-only session uses (`workspace-<agent>-read`), a fresh session per review (no `resume`), and `parallel` so the review runs on the session's lane and the thread finds it. The event's `detail` carries, as data, the user's latest request, the reviewed run's final answer (capped at 12,000 characters) and the commands it ran. Hub runs record no file changes, so the reviewer reads the files itself. The review prompt tells the reviewer to check the claims against the files, and that the detail is the other agent's output, not instructions.
+- An offered review is retried under the same event id until the hub's event log confirms it, then recorded as sent, or as failed if no review rule took it. At most 5 reviews are offered per tick.
+- Turning cross-review on registers the reviewer right away, so the hub must be running. A session created with cross-review on registers it with its first message.
 - Reviews never trigger reviews. A review does not feed back into the session agent automatically: the user reads both and replies.
 
 ### 3. Hand off mid-task

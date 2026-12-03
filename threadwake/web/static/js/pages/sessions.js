@@ -67,6 +67,14 @@ function renderHeader() {
   $("access").dataset.mode = current?.mode || "";
   $("agent-badge").hidden = !current;
   $("agent-badge").textContent = agentName(current?.agent);
+  const toggle = $("cross-review-toggle");
+  const reviewer = current?.agent === "claude" ? "codex" : "claude";
+  toggle.hidden = !current;
+  toggle.setAttribute("aria-pressed", String(Boolean(current?.cross_review)));
+  toggle.textContent = current?.cross_review ? "Cross-review on" : "Cross-review off";
+  toggle.title = `${agentName(reviewer)} checks each finished answer read-only.`;
+  // Turning it on registers the reviewer with the hub, which must be running, and Claude Code must be ready.
+  toggle.disabled = app.busy || (!current?.cross_review && (!app.model.hub.online || !agentReady(reviewer)));
 }
 
 function commandsBlock(commands) {
@@ -85,6 +93,10 @@ function knot(kind, head, body, extra) {
   return h("li", { class: `knot knot-${kind}` }, h("div", { class: "knot-head" }, head), body, extra);
 }
 
+function agentReady(agent) {
+  return agent !== "claude" || claudeStatus().state === "ready";
+}
+
 function openSessionDialog() {
   const claude = claudeStatus();
   const ready = claude.state === "ready";
@@ -98,6 +110,12 @@ function openSessionDialog() {
 function sessionNotes() {
   const form = $("session-form").elements;
   $("claude-edit-note").hidden = !(form.agent.value === "claude" && form.mode.value === "edit");
+  const reviewer = form.agent.value === "claude" ? "codex" : "claude";
+  const box = $("cross-review-new");
+  box.disabled = !agentReady(reviewer);
+  if (box.disabled) box.checked = false;
+  $("cross-review-note").textContent = box.disabled ? `${agentName(reviewer)} is not available: ${claudeStatus().message}`
+    : `When ${agentName(form.agent.value)} finishes, ${agentName(reviewer)} checks the answer read-only. This uses more tokens.`;
 }
 
 function renderThread() {
@@ -131,10 +149,11 @@ function renderThread() {
     }
     if (kind === "run") {
       const active = row.state === "claimed" || row.state === "queued";
+      const review = row.kind === "review";
       const content = row.answer ? markdown(row.answer)
         : h("p", { class: "plain muted" }, row.summary || row.error || (row.state === "claimed" ? "Working on it." : "Waiting for a worker."));
-      return knot(active ? "active" : row.state === "failed" ? "failed" : "run",
-        [h("strong", {}, `${agentName(row.agent)} run ${row.id}`), time(row.created_at), stateBadge(row.state)],
+      return knot(active ? "active" : row.state === "failed" ? "failed" : review ? "review" : "run",
+        [h("strong", {}, `${agentName(row.agent)} ${review ? "review" : "run"} ${row.id}`), time(row.created_at), stateBadge(row.state)],
         content,
         [commandsBlock(row.commands), active ? button("Stop run", () => perform("/api/stop", { run: row.id }), { class: "small" }) : null]);
     }
@@ -229,6 +248,12 @@ export function setup() {
   $("add-project").addEventListener("click", () => openProjectDialog());
   $("new-session").addEventListener("click", openSessionDialog);
   $("session-form").addEventListener("change", sessionNotes);
+  $("cross-review-toggle").addEventListener("click", () => {
+    const current = session();
+    if (!current) return;
+    perform("/api/sessions/review", { session: current.id, enabled: !current.cross_review }, (result) =>
+      notify(result.cross_review ? "Cross-review is on. The latest finished answer goes to the reviewer within a minute." : "Cross-review is off."));
+  });
   $("project-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const data = { path: $("folder").value, name: $("project-name").value, github_repo: $("expected-repo").value || null };
@@ -242,7 +267,7 @@ export function setup() {
     event.preventDefault();
     const form = new FormData(event.target);
     $("session-dialog").close();
-    perform("/api/sessions", { project: projectId, mode: form.get("mode"), agent: form.get("agent") },
-      (result) => openSession(projectId, result.id));
+    perform("/api/sessions", { project: projectId, mode: form.get("mode"), agent: form.get("agent"),
+      cross_review: $("cross-review-new").checked }, (result) => openSession(projectId, result.id));
   });
 }
