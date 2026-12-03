@@ -1,6 +1,6 @@
 # Claude Code beside Codex
 
-Status: approved by the owner on 2026-12-03. Steps 1 to 3 implemented.
+Status: approved by the owner on 2026-12-03. Steps 1 to 4 implemented.
 
 ## Problem
 

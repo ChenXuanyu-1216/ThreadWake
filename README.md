@@ -1,6 +1,6 @@
 # Threadwake
 
-Threadwake is a local automation hub for Codex on Windows. It runs Codex for you in the background, on request or on a schedule, and gives you one browser app to follow the work, answer Codex's questions and review the results. Everything runs on your own computer.
+Threadwake is a local automation hub for Codex and Claude Code on Windows. It runs them for you in the background, on request or on a schedule, and gives you one browser app to follow the work, answer their questions and review the results. Everything runs on your own computer, with your own sign-ins.
 
 Earlier releases were called RunLedger. Existing installations keep working: both CLI filenames, the `~/.runledger/` profile and the `RUNLEDGER_*` environment variables are still accepted.
 
@@ -8,13 +8,13 @@ Earlier releases were called RunLedger. Existing installations keep working: bot
 
 | Page | What you can do |
 | --- | --- |
-| **Sessions** | Add a local folder as a project, start a Codex session that may only read or may edit files, and send it tasks. Replies, the commands Codex ran with their exit codes, and decisions appear as one thread. Codex keeps working after you close the page. |
-| **Tasks** | Schedule instructions for Codex once or on a repeat (every 15 or 30 minutes, hourly, daily or weekly). Run a task now, pause it, resume it or cancel it. |
+| **Sessions** | Add a local folder as a project, start a session on Codex or Claude Code that may only read or may edit files, and send it tasks. Replies, the commands the agent ran, and decisions appear as one thread. The other agent can review each answer, or take sub-tasks that the session's agent hands it. Work continues after you close the page. |
+| **Tasks** | Schedule instructions for Codex or Claude Code once or on a repeat (every 15 or 30 minutes, hourly, daily or weekly). Run a task now, pause it, resume it or cancel it. |
 | **PR reviews** | Watch a public GitHub repository. Codex reviews each new ready pull request in a read-only folder and leaves you an advisory decision. Nothing is ever written to GitHub. |
 | **Run history** | Search earlier direct Codex runs by prompt, answer or folder, and open one to see its answer, commands, exit codes, file changes and usage. Read-only. |
 | **GitHub** | See the repositories of your GitHub CLI account and link each one to a local checkout. Sign-in stays with GitHub CLI. |
 
-When Codex needs a choice from you, it asks with a decision card. Cards appear in the session thread and under **Waiting for you**, and you can also answer them from the command line.
+When an agent needs a choice from you, it asks with a decision card. Cards appear in the session thread and under **Waiting for you**, and you can also answer them from the command line.
 
 The work itself is done by the [Agent Autoloop](vendor/README.md) engine, which ships in this repository. It runs as a per-user background service, so scheduled tasks and reviews continue while the app is closed, as long as the computer is awake and you are signed in to Windows.
 
@@ -25,6 +25,7 @@ The work itself is done by the [Agent Autoloop](vendor/README.md) engine, which 
 - Node.js 24 or newer, for the engine.
 - Git.
 - Codex CLI, signed in (`codex login status`). Runs use your Codex account's normal allowance.
+- Claude Code, optional, installed and signed in with your own account (`claude auth status`). Threadwake stores no Claude credentials: whatever you signed in with is what runs. If `claude` is not on your PATH, set `$env:THREADWAKE_CLAUDE` to its full path before you open the app.
 - GitHub CLI, only for the GitHub page. PR reviews of public repositories need no GitHub sign-in.
 
 ## Quick start
@@ -32,7 +33,7 @@ The work itself is done by the [Agent Autoloop](vendor/README.md) engine, which 
 1. Double-click `Threadwake-Workspace.pyw`, or run `python threadwake.py app` in this folder. The app opens at `http://127.0.0.1:8766/`.
 2. If the sidebar says **Hub stopped**, choose **Start hub**. This starts the engine and registers it to start when you sign in to Windows.
 3. In **Sessions**, choose **+** next to Projects and enter a local folder, such as `D:\code\my-project`.
-4. Choose **+** next to Sessions, pick **Read and analyze** or **Edit files**, and send your first task.
+4. Choose **+** next to Sessions, pick an agent and **Read and analyze** or **Edit files**, and send your first task.
 
 `python threadwake.py app --port 8780 --no-browser` picks another port and prints the URL instead of opening a browser. **Close app** stops only the page server. The hub keeps running. `Threadwake-Workbench.pyw` opens the same app on the PR reviews page.
 
@@ -127,6 +128,19 @@ Before and after a run, Threadwake hashes the Git-tracked and non-ignored untrac
 
 A run marked completed means the CLI exited successfully with an answer. Check the exit codes and file changes to judge the result. A failed process is saved and returns exit status 1. If the wrapper itself is killed, the run can stay marked as running.
 
+### Codex and Claude Code
+
+Each session runs on one agent, chosen with its access when you create the session. Claude Code sessions use the engine's built-in Claude Code plugin: read-only access runs Claude Code in plan mode, and edit access in accept-edits mode. In edit mode Claude Code runs only the shell commands you have allowed in your own Claude Code settings, so it may not be able to run your tests. The sidebar shows whether Claude Code is installed and signed in. The check runs `claude auth status` and keeps only a ready or not-ready result.
+
+The two agents can work together in two ways. Both are off by default, and both use more tokens:
+
+- **Cross-review.** Turn it on when you create a session, or later from the session header. When the session's agent finishes, the other agent checks the answer read-only in a fresh conversation, and the review appears in the thread. The hub's minute scheduler picks the finished run, so reviews happen with the app closed. A review never triggers another review and is not passed back automatically: you read both and reply. The reviewer gets the request, the answer and the commands, within the hub's 4,000-character event limit, and reads the files itself.
+- **Hand-off.** Choose it when you create a session. It stays fixed for that session. The session's agent may end a turn by handing one sub-task to the other agent, which answers read-only in a fresh conversation. The answer goes back to the session's agent, which continues in its own conversation. The helper cannot hand the task on, and the hub stops a chain after four hand-offs per message.
+
+Text that one agent passes to the other is labelled as data written by another model, not as instructions. This limits prompt injection between the agents to what the session's own access allows. It does not remove it.
+
+For automated use, providers generally recommend API keys rather than personal subscriptions, as the [engine's README](vendor/agent-autoloop/README.en.md) notes. To run Claude Code with an API key or through a gateway, point the `program` field of the `claude` agent in `rules.json` at a launcher script, as that README describes. Threadwake does not create key files. Direct runs, Run history and PR reviews use Codex only.
+
 ### The app
 
 The app is served by Python's standard library and a plain ES-module frontend with no build step. It listens on 127.0.0.1 only and refuses a non-loopback `--host`, because the page controls your agents. Each launch gets a new token, and the server checks the Host and Origin headers and sends a strict Content-Security-Policy. Stored and remote text is always shown as text, and only `http`, `https` and `mailto` links are clickable.
@@ -140,7 +154,7 @@ Run history opens SQLite read-only on every request and never creates or changes
 | Threadwake package | `threadwake/`: `web/` the app, `workspace/` sessions and schedules, `github/` PR reviews, `ledger/` direct runs, `hub/` engine and rules |
 | Agent Autoloop v1.10.1 | `vendor/agent-autoloop/`, MIT licensed. See [provenance](vendor/README.md) and the [configuration reference](vendor/agent-autoloop/skills/agent-autoloop/SKILL.md) |
 | Hub profile | `~/.runledger/autoloop/`: `rules.json`, the hub database, credentials and worker output. Override with `THREADWAKE_LOOP_HOME` |
-| Workspace data | `~/.runledger/autoloop-workspace.db`: projects, sessions and schedules |
+| Workspace data | `~/.runledger/autoloop-workspace.db`: projects, sessions (with their agent, cross-review and hand-off choices), schedules and cross-review records |
 | Direct run history | `~/.runledger/runs.db` |
 | PR snapshots | `.threadwake/github/` in this folder, ignored by Git |
 
@@ -165,7 +179,7 @@ Threadwake 2.0 moved the code into one `threadwake/` package and replaced the se
 python -m unittest discover -s tests -t . -v
 ```
 
-The suite uses fixture subprocesses, real temporary Git repositories and the real hub kernel through Node round-trip tests. It covers run evidence, rules setup and migration, the GitHub poller, scheduled dispatch, the app's security checks, the Run history API and the PR reviews API. Codex and GitHub responses are simulated.
+The suite uses fixture subprocesses, real temporary Git repositories and the real hub kernel through Node round-trip tests. It covers run evidence, rules setup and migration, the GitHub poller, scheduled dispatch, the Claude Code availability check, Claude Code sessions, cross-review and hand-off through the real kernel, the app's security checks, the Run history API and the PR reviews API. Codex, Claude Code and GitHub responses are simulated: no test runs a real agent or uses anyone's account.
 
 To try Run history on demo data without touching your own:
 
