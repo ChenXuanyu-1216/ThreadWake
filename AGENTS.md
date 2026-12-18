@@ -16,7 +16,7 @@ threadwake/ledger     direct Codex runs (read/write) and read-only history queri
 threadwake/hub        engine launcher, hub HTTP client, rules.json edits + migrations
 threadwake/paths.py   filesystem locations and environment variables
 vendor/agent-autoloop third-party engine (MIT). Do not edit.
-tests/                Python unittest suites + Node round-trip tests against the real kernel
+tests/                Python unittest suites + Node round-trip tests against the real kernel + a Node test of the frontend helpers
 ```
 
 Compatibility shims: `threadwake.py`, `runledger.py`, `autoloop/github_poll.py`, `workspace/scheduler.py` and the `.pyw` launchers. Hub rules on users' machines reference these paths. Never delete or rename one without a migration plus a test.

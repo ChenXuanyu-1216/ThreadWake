@@ -69,6 +69,16 @@ export function time(value, cls) {
   return h("time", { datetime: date.toISOString(), title: absolute.format(date), class: cls }, ago(value));
 }
 
+/**
+ * When a schedule runs next: "Next in 5 minutes", or "Due now" once that moment has passed and the hub has not
+ * run it yet (it runs at its next tick, or when the hub starts again), never "Next 5 minutes ago".
+ */
+export function due(value, prefix = "Next ", overdue = "Due now") {
+  const date = parseTime(value);
+  if (date && date.getTime() <= Date.now()) return h("span", { title: absolute.format(date) }, overdue);
+  return [prefix, time(value)];
+}
+
 /** A long path shortened from the left, so the folder names that tell projects apart stay visible. */
 export function shortPath(path, max = 36) {
   if (!path || path.length <= max) return path || "";

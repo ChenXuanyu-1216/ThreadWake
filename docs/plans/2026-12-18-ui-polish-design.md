@@ -1,6 +1,6 @@
 # UI polish and the Loom style: fix what is broken, show what needs you
 
-Status: approved by the owner on 2026-12-18: all five steps, and a new visual style, Loom, chosen from three directions (Tidy, Loom, Night watch).
+Status: approved by the owner on 2026-12-18: all five steps, and a new visual style, Loom, chosen from three directions (Tidy, Loom, Night watch). Implemented and merged into `main` the same day.
 
 ## Problem
 
@@ -43,7 +43,7 @@ If the serif headings feel wrong in use, they can go back to Bahnschrift by chan
 
 ## Not in this scope
 
-- A new visual identity, theme or typeface.
+- A theme switch inside the app. Light or dark follows the system setting.
 - Renumbering runs per session. The thread keeps the hub's run numbers because `loop why` and `loop evidence` take them.
 - Translating the interface into Chinese.
 

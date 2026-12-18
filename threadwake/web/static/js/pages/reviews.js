@@ -1,7 +1,7 @@
 // PR reviews: public repositories polled by the hub and Codex's read-only reviews of their PRs.
 "use strict";
 
-import { $, button, clear, empty, h, plural, safeGithubUrl, stateBadge, time } from "../dom.js";
+import { $, button, clear, due, empty, h, plural, safeGithubUrl, stateBadge, time } from "../dom.js";
 import { inline, markdown } from "../markdown.js";
 import { api, app, notify, perform, storage } from "../state.js";
 import { decision } from "../decision.js";
@@ -32,7 +32,7 @@ function choose(repo) {
 function schedule(line) {
   if (!line) return "Not scheduled";
   if (line.paused) return "Polling paused";
-  return ["Next check ", time(line.next), line.every ? ` (${line.every})` : ""];
+  return [due(line.next, "Next check ", "Check due now"), line.every ? ` (${line.every})` : ""];
 }
 
 function reportBlock(run) {

@@ -179,7 +179,7 @@ Threadwake 2.0 moved the code into one `threadwake/` package and replaced the se
 python -m unittest discover -s tests -t . -v
 ```
 
-The suite uses fixture subprocesses, real temporary Git repositories and the real hub kernel through Node round-trip tests. It covers run evidence, rules setup and migration, the GitHub poller, scheduled dispatch, the Claude Code availability check, Claude Code sessions, cross-review and hand-off through the real kernel, the app's security checks, the Run history API and the PR reviews API. Codex, Claude Code and GitHub responses are simulated: no test runs a real agent or uses anyone's account.
+The suite uses fixture subprocesses, real temporary Git repositories and the real hub kernel through Node round-trip tests. It covers run evidence, rules setup and migration, the GitHub poller, scheduled dispatch, the Claude Code availability check, Claude Code sessions, cross-review and hand-off through the real kernel, the app's security checks, the Run history API, the PR reviews API, and the browser app's helpers and module imports under a small fake DOM. Codex, Claude Code and GitHub responses are simulated: no test runs a real agent or uses anyone's account.
 
 To try Run history on demo data without touching your own:
 

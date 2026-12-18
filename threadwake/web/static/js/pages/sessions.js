@@ -2,7 +2,7 @@
 "use strict";
 
 import { decision } from "../decision.js";
-import { $, button, clear, empty, h, plural, shortPath, stateBadge, time } from "../dom.js";
+import { $, button, clear, due, empty, h, plural, shortPath, stateBadge, time } from "../dom.js";
 import { inline, markdown } from "../markdown.js";
 import { agentName, api, app, claudeStatus, notify, perform, storage } from "../state.js";
 
@@ -202,7 +202,7 @@ function renderActivity() {
   const lines = (hub.lines || []).filter((line) => line.id !== "workspace-scheduler" && line.next);
   $("automations-section").hidden = !lines.length;
   clear($("automations"), lines.length ? h("ul", { class: "line-list" }, lines.map((line) => h("li", {},
-    h("span", {}, line.name || line.id), h("small", {}, line.paused ? "Paused" : ["Next ", time(line.next)]))))
+    h("span", {}, line.name || line.id), h("small", {}, line.paused ? "Paused" : due(line.next)))))
     : null);
 }
 

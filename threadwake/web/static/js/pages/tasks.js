@@ -1,7 +1,7 @@
 // Tasks: scheduled Codex or Claude Code work across projects, plus the hub's other schedules.
 "use strict";
 
-import { $, button, clear, empty, h, stateBadge, time } from "../dom.js";
+import { $, button, clear, due, empty, h, stateBadge } from "../dom.js";
 import { agentName, app, claudeStatus, perform } from "../state.js";
 import { openProjectDialog, openSession, project } from "./sessions.js";
 
@@ -27,7 +27,7 @@ export function render() {
         h("p", { class: "plain clamp" }, task.prompt)),
       h("div", { class: "row-side" },
         h("span", { class: `badge badge-${task.state}` }, STATES[task.state] || task.state),
-        live ? h("small", { class: "meta" }, task.state === "paused" ? "Not running" : ["Next ", time(task.next_at)]) : null,
+        live ? h("small", { class: "meta" }, task.state === "paused" ? "Not running" : due(task.next_at)) : null,
         h("div", { class: "actions" },
           button("Open session", () => openSession(task.project, task.session), { class: "small" }),
           action("Run now", task.id, "run"),
@@ -43,7 +43,7 @@ export function render() {
       h("ul", { class: "line-list" }, (hub.runs || []).filter((run) => run.rule === line.id).slice(0, 3).map((run) =>
         h("li", {}, h("span", {}, `Run ${run.id}: ${run.summary || run.error || ""}`), stateBadge(run.state))))),
     h("div", { class: "row-side" },
-      h("small", { class: "meta" }, line.paused ? "Paused" : ["Next ", time(line.next)]),
+      h("small", { class: "meta" }, line.paused ? "Paused" : due(line.next)),
       h("div", { class: "actions" },
         action("Run now", line.id, "run", true),
         action(line.paused ? "Resume" : "Pause", line.id, line.paused ? "resume" : "pause", true)))))
