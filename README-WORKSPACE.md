@@ -19,7 +19,7 @@ The New session dialog has two more choices. Each is available when the other ag
 - **Cross-review**: when the session's agent finishes, the other agent checks the answer read-only and its review appears in the thread as a dashed entry. Turn it on or off later with the **Cross-review** button in the session header. The scheduler sends the answer for review within about a minute, even with the app closed.
 - **Hand-off**: the session's agent may hand a sub-task to the other agent, which answers read-only. The answer appears in the thread as a sub-task entry, and the session's agent then continues. This choice is fixed for the session, and its header shows **Hand-off**.
 
-[README.md](README.md#codex-and-claude-code) explains the limits of both.
+[README.md](README.md#codex-and-claude-code) explains the limits of both. To try them with your own signed-in agents, follow the [real-agent checklist](docs/real-agent-checklist.md).
 
 ## GitHub repositories
 
@@ -29,7 +29,7 @@ Open **GitHub** to see repositories available to your active GitHub CLI account.
 
 Open **Tasks** and select **Schedule task**. Choose a project, the agent and its access mode, the task and when it should start. You can schedule it once or select a fixed repeat interval. Each schedule uses its own session. From its task card you can open that session, run the task immediately, pause or resume the schedule, or cancel future occurrences. The Tasks page also lists existing hub schedules and their controls.
 
-The workspace interprets the start time in your browser's time zone. The hub checks for due tasks every minute. After downtime, a repeating schedule queues one missed occurrence and advances to its next regular time. A one-time task shows **Dispatched** once its message is queued locally. If the hub skips it, the task shows **Scheduled delivery failed** and its session explains how to run it again. Pausing or cancelling a schedule leaves already queued messages in place.
+The workspace interprets the start time in your browser's time zone. The hub checks for due tasks every minute. After downtime, a repeating schedule queues one missed occurrence and advances to its next regular time. A one-time task shows **Sent** once its message is queued locally. If the hub skips it, the task shows **Delivery failed** and its session explains how to run it again. Pausing or cancelling a schedule leaves already queued messages in place.
 
 The hub keeps running independently of the browser and workspace interface. **Close app** stops the browser interface server while leaving the hub running. Reopen it by double-clicking the launcher.
 
