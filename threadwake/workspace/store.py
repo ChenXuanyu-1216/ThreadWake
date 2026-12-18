@@ -290,7 +290,7 @@ class Workspace:
                         f"""SELECT id,rule,state,summary,error,created_at,finished_at,session,usage
                             FROM runs WHERE rule IN ({marks}) AND lane=? ORDER BY id""", (*rules, session_id))]
                     cards = [dict(row) for row in db.execute(
-                        f"""SELECT id,kind,title,text,options,state,choice,result,created_at
+                        f"""SELECT id,kind,title,text,options,recommend,state,choice,result,created_at
                             FROM cards WHERE rule IN ({marks}) AND lane=? ORDER BY id""", (*rules, session_id))]
                     for run in runs:
                         run["agent"], run["kind"] = rules[run.pop("rule")]

@@ -17,7 +17,7 @@ HUB_SCHEMA = """
     CREATE TABLE runs (id INTEGER PRIMARY KEY, rule TEXT, lane TEXT, state TEXT, summary TEXT, error TEXT,
                        created_at TEXT, finished_at TEXT, session TEXT, usage TEXT);
     CREATE TABLE cards (id INTEGER PRIMARY KEY, rule TEXT, lane TEXT, kind TEXT, title TEXT, text TEXT,
-                        options TEXT, state TEXT, choice INTEGER, result TEXT, created_at TEXT);
+                        options TEXT, recommend INTEGER, state TEXT, choice INTEGER, result TEXT, created_at TEXT);
 """
 
 
@@ -121,6 +121,14 @@ class SessionStateTests(unittest.TestCase):
         with closing(sqlite3.connect(self.hub / "hub.db")) as db:
             db.execute("CREATE TABLE unrelated (x)")
         self.assertIsNone(self.state())
+
+
+    def test_a_decision_in_the_thread_carries_the_recommended_option(self):
+        self.hub_db(("""INSERT INTO cards(id,rule,lane,kind,title,text,options,recommend,state,created_at)
+                        VALUES(1,?,?,'ask','Which name?','Both are free.','["a.md","b.md"]',1,'open','2026-12-18')""",
+                     (self.rule, self.session["id"])))
+        card = self.work.detail(self.session["id"])["cards"][0]
+        self.assertEqual((card["options"], card["recommend"]), (["a.md", "b.md"], 1))
 
 
 if __name__ == "__main__":

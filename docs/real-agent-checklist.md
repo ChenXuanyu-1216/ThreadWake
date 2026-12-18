@@ -202,7 +202,7 @@ Reset the project.
 - [ ] **Key check:** it reads as a review (what is right, what is wrong, with files and lines), not as a plan.
 - [ ] Exactly one review appears. Wait two more minutes: no second review, and no review of the review.
 
-**E2. The header toggle.** In the same session, choose **Cross-review on** in the header to turn it off. Send `Is parse_date correct?`.
+**E2. The header switch.** In the same session, turn off the **Cross-review by Claude Code** switch in the header. Send `Is parse_date correct?`.
 
 - [ ] No review appears for this answer.
 
@@ -278,7 +278,7 @@ Do not create sessions in this state. Close the app and run `Remove-Item Env:THR
 | C With the command allowed | | |
 | D Decision card | | |
 | E1 Claude Code reviews Codex | | |
-| E2 Toggle off | | |
+| E2 Switch off | | |
 | E3 Codex reviews Claude Code | | |
 | F1 Codex → Claude Code hand-off | | |
 | F2 Claude Code → Codex hand-off | | |

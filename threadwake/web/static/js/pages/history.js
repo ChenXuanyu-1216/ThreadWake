@@ -148,7 +148,6 @@ function renderDetail() {
 }
 
 export function render() {
-  $("count-history").textContent = app.model.history?.total || "";
   renderList();
 }
 

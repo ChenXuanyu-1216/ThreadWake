@@ -1,8 +1,9 @@
 // Sessions: projects, their Codex and Claude Code sessions, and each session drawn as one thread of events.
 "use strict";
 
-import { $, button, clear, empty, h, plural, stateBadge, time } from "../dom.js";
-import { markdown } from "../markdown.js";
+import { decision } from "../decision.js";
+import { $, button, clear, empty, h, plural, shortPath, stateBadge, time } from "../dom.js";
+import { inline, markdown } from "../markdown.js";
 import { agentName, api, app, claudeStatus, notify, perform, storage } from "../state.js";
 
 let projectId = storage("tw-project");
@@ -42,26 +43,33 @@ export function openProjectDialog(repo) {
   $("project-dialog").showModal();
 }
 
-function pick(title, subtitle, selected, onclick) {
-  return h("button", { type: "button", class: "pick" + (selected ? " selected" : ""), "aria-current": selected ? "true" : null, onclick },
-    h("strong", {}, title), h("small", {}, subtitle));
+// A session's state in the list. Idle has a mark but no word; an unknown state (the hub's data unreadable) has neither.
+const STATES = { waiting: "Needs you", running: "Running", failed: "Failed", idle: "" };
+
+function pick(title, subtitle, selected, onclick, { hint, state } = {}) {
+  const known = state in STATES;
+  return h("button", { type: "button", class: "pick" + (selected ? " selected" : ""), "aria-current": selected ? "true" : null, onclick, title: hint },
+    h("span", { class: "pick-title" },
+      known ? h("span", { class: "stitch", dataset: { state }, "aria-hidden": "true" }) : null, h("strong", {}, title)),
+    h("small", {}, known && STATES[state] ? [h("span", { class: `pick-state state-${state}` }, STATES[state]), " "] : null, subtitle));
 }
 
 function renderLists() {
   clear($("project-list"), app.model.projects.length ? app.model.projects.map((item) =>
-    pick(item.name, item.github_repo || item.path, item.id === projectId, () => selectProject(item.id)))
+    pick(item.name, item.github_repo || shortPath(item.path, 30), item.id === projectId, () => selectProject(item.id), { hint: item.path }))
     : h("p", { class: "meta pad" }, "No projects yet."));
   const sessions = app.model.sessions.filter((row) => row.project === projectId);
   clear($("session-list"), sessions.length ? sessions.map((item) =>
     pick(item.title, `${agentName(item.agent)}, ${item.mode === "edit" ? "edits files" : "read only"}${item.handoff ? ", hand-off" : ""}`, item.id === sessionId,
-      () => openSession(projectId, item.id)))
+      () => openSession(projectId, item.id), { state: item.state }))
     : h("p", { class: "meta pad" }, projectId ? "No sessions in this project." : ""));
 }
 
 function renderHeader() {
   const current = session();
   $("session-title").textContent = current?.title || (project() ? "New session" : "Start working");
-  $("session-meta").textContent = project()?.path || "";
+  $("session-meta").textContent = shortPath(project()?.path, 48);
+  $("session-meta").title = project()?.path || "";
   $("access").hidden = !current;
   $("access").textContent = current?.mode === "edit" ? "Edits files" : "Read only";
   $("access").dataset.mode = current?.mode || "";
@@ -72,11 +80,16 @@ function renderHeader() {
   $("handoff-badge").hidden = !current?.handoff;
   $("handoff-badge").title = `${agentName(current?.agent)} may pass sub-tasks to ${agentName(reviewer)}, which answers read-only.`;
   toggle.hidden = !current;
-  toggle.setAttribute("aria-pressed", String(Boolean(current?.cross_review)));
-  toggle.textContent = current?.cross_review ? "Cross-review on" : "Cross-review off";
+  toggle.setAttribute("aria-checked", String(Boolean(current?.cross_review)));
+  $("cross-review-label").textContent = `Cross-review by ${agentName(reviewer)}`;
   toggle.title = `${agentName(reviewer)} checks each finished answer read-only.`;
   // Turning it on registers the reviewer with the hub, which must be running, and Claude Code must be ready.
-  toggle.disabled = app.busy || (!current?.cross_review && (!app.model.hub.online || !agentReady(reviewer)));
+  const reason = !current || current.cross_review ? ""
+    : !app.model.hub.online ? "Start the hub to turn it on."
+    : !agentReady(reviewer) ? claudeStatus().message : "";
+  toggle.disabled = app.busy || Boolean(reason);
+  $("cross-review-reason").textContent = reason;
+  $("cross-review-reason").hidden = !reason;
 }
 
 function commandsBlock(commands) {
@@ -160,39 +173,34 @@ function renderThread() {
       const review = row.kind === "review";
       const handoff = row.kind === "handoff";
       const content = row.answer ? markdown(row.answer)
-        : h("p", { class: "plain muted" }, row.summary || row.error || (row.state === "claimed" ? "Working on it." : "Waiting for a worker."));
+        : h("p", { class: "plain muted" }, row.summary ? inline(row.summary) : row.error || (row.state === "claimed" ? "Working on it." : "Waiting for a worker."));
       return knot(active ? "active" : row.state === "failed" ? "failed" : review ? "review" : handoff ? "handoff" : "run",
         [h("strong", {}, `${agentName(row.agent)} ${review ? "review" : handoff ? "sub-task" : "run"} ${row.id}`), time(row.created_at), stateBadge(row.state)],
         content,
         [commandsBlock(row.commands), active ? button("Stop run", () => perform("/api/stop", { run: row.id }), { class: "small" }) : null]);
     }
-    const chosen = row.choice !== null && row.choice !== undefined ? row.options[row.choice] : null;
     return knot(row.state === "open" ? "decision" : "decided",
-      [h("strong", {}, "Decision"), time(row.created_at), stateBadge(row.state)],
-      h("p", { class: "plain" }, row.title),
-      [row.state === "open" ? decisionButtons(row) : null,
-       chosen ? h("p", { class: "meta" }, `You chose: ${chosen}`) : null,
-       row.result ? h("p", { class: "meta" }, row.result) : null]);
+      [h("strong", {}, "Decision"), time(row.created_at), stateBadge(row.state)], decision(row));
   }));
   area.scrollTop = atEnd ? area.scrollHeight : scroll;
 }
 
-export function decisionButtons(card) {
-  const options = card.kind === "ask" ? card.options || [] : ["Mark handled"];
-  return h("div", { class: "choices-row" }, options.map((option, index) =>
-    button(option, () => perform("/api/answer", { card: card.id, choice: card.kind === "ask" ? index : null }),
-      { disabled: app.busy, class: card.recommend === index ? "primary small" : "small" })));
+/** Where a decision comes from: its session, which opens on click, or the repository a PR review belongs to. */
+function origin(card) {
+  if (card.rule?.startsWith("github-review:")) return `PR review, ${card.rule.slice("github-review:".length)}`;
+  const owner = app.model.sessions.find((item) => item.id === card.lane);
+  if (!owner || owner.id === sessionId) return null;
+  const name = app.model.projects.find((item) => item.id === owner.project)?.name;
+  return button(`${owner.title}${name ? ", " + name : ""}`, () => openSession(owner.project, owner.id), { class: "link" });
 }
 
 function renderActivity() {
   const hub = app.model.hub;
   const cards = hub.cards || [];
-  clear($("decisions"), cards.length ? cards.map((card) => h("article", { class: "decision" },
-    h("h3", {}, card.title), card.text ? h("p", { class: "plain" }, card.text) : null, decisionButtons(card)))
+  clear($("decisions"), cards.length ? cards.map((card) => decision(card, origin(card)))
     : h("p", { class: "meta" }, hub.online ? "Nothing needs your answer." : "Start the hub to see decisions."));
-  $("fig-running").textContent = (hub.runs || []).filter((r) => r.rule !== "workspace-scheduler" && ["claimed", "queued"].includes(r.state)).length;
-  $("fig-waiting").textContent = cards.length;
   const lines = (hub.lines || []).filter((line) => line.id !== "workspace-scheduler" && line.next);
+  $("automations-section").hidden = !lines.length;
   clear($("automations"), lines.length ? h("ul", { class: "line-list" }, lines.map((line) => h("li", {},
     h("span", {}, line.name || line.id), h("small", {}, line.paused ? "Paused" : ["Next ", time(line.next)]))))
     : null);

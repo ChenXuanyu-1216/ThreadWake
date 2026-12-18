@@ -21,7 +21,7 @@
         <a href="#sessions" data-page="sessions">Sessions <span class="count" id="count-sessions"></span></a>
         <a href="#tasks" data-page="tasks">Tasks <span class="count" id="count-tasks"></span></a>
         <a href="#reviews" data-page="reviews">PR reviews <span class="count" id="count-reviews"></span></a>
-        <a href="#history" data-page="history">Run history <span class="count" id="count-history"></span></a>
+        <a href="#history" data-page="history">Run history</a>
         <a href="#github" data-page="github">GitHub</a>
       </nav>
       <div class="hub" id="hub">
@@ -44,11 +44,13 @@
         </aside>
         <main class="conversation">
           <header class="conversation-head">
-            <div>
-              <h1 id="session-title">Start working</h1>
-              <p id="session-meta" class="meta"></p>
+            <h1 id="session-title">Start working</h1>
+            <p id="session-meta" class="meta"></p>
+            <div class="badges" id="session-badges">
+              <span id="agent-badge" class="access agent" hidden></span><span id="access" class="access" hidden></span><span id="handoff-badge" class="access agent" hidden>Hand-off</span>
+              <button type="button" id="cross-review-toggle" class="switch" role="switch" aria-checked="false" aria-describedby="cross-review-reason" hidden><span class="switch-track" aria-hidden="true"></span><span id="cross-review-label">Cross-review</span></button>
+              <span id="cross-review-reason" class="meta switch-reason"></span>
             </div>
-            <span class="badges"><span id="agent-badge" class="access agent" hidden></span><span id="access" class="access" hidden></span><span id="handoff-badge" class="access agent" hidden>Hand-off</span><button type="button" id="cross-review-toggle" class="small toggle" aria-pressed="false" hidden>Cross-review</button></span>
           </header>
           <ol id="thread" class="thread" aria-live="polite"></ol>
           <form id="composer" class="composer">
@@ -65,12 +67,8 @@
             <h2>Waiting for you</h2>
             <div id="decisions"></div>
           </section>
-          <section>
-            <h2>Hub</h2>
-            <dl class="figures">
-              <div><dt>Running</dt><dd id="fig-running">0</dd></div>
-              <div><dt>Decisions</dt><dd id="fig-waiting">0</dd></div>
-            </dl>
+          <section id="automations-section">
+            <h2>Coming up</h2>
             <div id="automations"></div>
           </section>
         </aside>

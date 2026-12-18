@@ -18,8 +18,13 @@ function parseHash() {
   return { page: PAGES[page] ? page : "sessions", param };
 }
 
+function count(id, value, label) {
+  $(id).textContent = value ? String(value) : "";
+  $(id).title = value ? `${value} ${label}` : "";
+}
+
 function renderShell() {
-  const { hub, schedules = [], reviews: repos = [] } = app.model;
+  const { hub, schedules = [] } = app.model;
   for (const link of document.querySelectorAll(".nav a")) {
     const active = link.dataset.page === app.page;
     link.classList.toggle("active", active);
@@ -27,11 +32,13 @@ function renderShell() {
     else link.removeAttribute("aria-current");
   }
   for (const [name, node] of Object.entries(PAGES)) $("page-" + name).hidden = name !== app.page || !node;
-  const waiting = (hub.cards || []).length;
-  $("count-sessions").textContent = waiting ? String(waiting) : "";
-  $("count-sessions").title = waiting ? `${waiting} waiting for you` : "";
-  $("count-tasks").textContent = schedules.filter((task) => task.state === "active").length || "";
-  $("count-reviews").textContent = repos.length || "";
+  // Each count is something that needs you: open decisions, review decisions, and tasks whose delivery failed.
+  const cards = hub.cards || [];
+  const reviewing = cards.filter((card) => card.rule?.startsWith("github-review:")).length;
+  const failed = schedules.filter((task) => task.state === "failed").length;
+  count("count-sessions", cards.length - reviewing, "waiting for you");
+  count("count-reviews", reviewing, "review decisions waiting");
+  count("count-tasks", failed, failed === 1 ? "delivery failed" : "deliveries failed");
   $("hub-dot").classList.toggle("online", Boolean(hub.online));
   $("hub-status").textContent = hub.online ? "Hub running" : "Hub stopped";
   const claude = claudeStatus();

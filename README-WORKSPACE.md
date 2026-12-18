@@ -11,6 +11,7 @@ Double-click `Threadwake-Workspace.pyw` (or run `python threadwake.py app`) to o
 3. Choose **+** next to Sessions. Pick the agent, **Codex** or **Claude Code**. Pick **Read and analyze** for read-only access, or **Edit files** to let the agent edit the project folder. The agent and access are fixed for the session.
 4. Send a task or question. The agent receives it in its workspace through the persistent hub. Continue with follow-up messages in the same session. The composer accepts up to 4,000 characters.
 5. The session appears as one thread: your messages, the agent's runs with their commands, and decisions. Answer a decision in the thread or under **Waiting for you**. Stop a running or queued run from its entry in the thread.
+6. Each session in the list shows its state: **Needs you** when a decision is waiting, **Running** or **Failed**. The counts beside **Sessions**, **PR reviews** and **Tasks** are what needs you: open decisions, open review decisions, and scheduled tasks whose delivery failed.
 
 ## Codex and Claude Code together
 

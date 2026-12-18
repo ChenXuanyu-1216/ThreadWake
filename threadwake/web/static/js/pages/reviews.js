@@ -2,9 +2,9 @@
 "use strict";
 
 import { $, button, clear, empty, h, plural, safeGithubUrl, stateBadge, time } from "../dom.js";
-import { markdown } from "../markdown.js";
+import { inline, markdown } from "../markdown.js";
 import { api, app, notify, perform, storage } from "../state.js";
-import { decisionButtons } from "./sessions.js";
+import { decision } from "../decision.js";
 
 let selected = storage("tw-review-repo");
 let kind = "review";
@@ -56,7 +56,7 @@ function runRow(run) {
   const links = [...new Set([run.link, ...(run.events || []).map((e) => e.link)].map(safeGithubUrl).filter(Boolean))];
   return h("li", { class: "run" },
     h("div", { class: "run-head" }, h("strong", {}, `Run ${run.id}`), time(run.createdAt), stateBadge(run.state)),
-    run.summary ? h("p", { class: "plain" }, run.summary) : null,
+    run.summary ? h("p", { class: "plain" }, inline(run.summary)) : null,
     run.error ? h("p", { class: "error-text" }, run.error) : null,
     links.length ? h("p", { class: "links" }, links.map((href) =>
       h("a", { href, target: "_blank", rel: "noopener noreferrer" }, href.replace("https://github.com/", "")))) : null,
@@ -89,8 +89,7 @@ function renderMain() {
           { id: `github-poll:${repo.repo}`, action: paused ? "resume" : "pause" }), { disabled: app.busy || !app.model.hub.online }),
         h("a", { class: "button", href: safeGithubUrl(`https://github.com/${repo.repo}/pulls`), target: "_blank", rel: "noopener noreferrer" }, "Open PRs"))),
     cards.length ? h("section", { class: "callout" }, h("h2", {}, plural(cards.length, "review decision") + " waiting"),
-      cards.map((card) => h("article", { class: "decision" }, h("h3", {}, card.title),
-        card.text ? h("p", { class: "plain" }, card.text) : null, decisionButtons(card)))) : null,
+      cards.map((card) => decision(card))) : null,
     h("div", { class: "tabs", role: "group", "aria-label": "Activity type" },
       ["review", "poll"].map((name) => button(name === "review" ? "Reviews" : "Checks", () => { kind = name; runs = null; render(); load(); },
         { "aria-pressed": String(kind === name), class: kind === name ? "tab active" : "tab" }))),

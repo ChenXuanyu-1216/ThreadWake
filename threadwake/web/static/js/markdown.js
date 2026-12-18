@@ -222,3 +222,13 @@ function codeBlock(code, lang) {
 export function markdown(source) {
   return h("div", { class: "prose" }, renderMarkdown(source || ""));
 }
+
+/**
+ * One line of Markdown (code, emphasis, links) for titles and short texts. Block syntax stays as text.
+ * With links: false, links become their text: for button labels, where a link inside the button would be invalid.
+ */
+export function inline(source, { links = true } = {}) {
+  const span = h("span", { class: "inline-md" }, renderInline(String(source || "")));
+  if (!links) for (const anchor of span.querySelectorAll("a")) anchor.replaceWith(anchor.textContent);
+  return span;
+}

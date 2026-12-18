@@ -45,25 +45,38 @@ export function parseTime(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+// Dates follow the page's language, not the browser's: an English page says "5 minutes ago" everywhere.
+const LANG = document.documentElement.lang || "en";
+const relative = new Intl.RelativeTimeFormat(LANG, { numeric: "auto" });
+const absolute = new Intl.DateTimeFormat(LANG, { dateStyle: "medium", timeStyle: "short" });
 
 export function ago(value) {
   const date = parseTime(value);
   if (!date) return "";
   const seconds = Math.round((date.getTime() - Date.now()) / 1000);
-  const steps = [[60, "second"], [3600, "minute"], [86400, "hour"], [604800, "day"], [Infinity, "week"]];
+  const steps = [[60, "second"], [3600, "minute"], [86400, "hour"], [604800, "day"], [3024000, "week"]];
   let unit = 1;
   for (const [limit, name] of steps) {
     if (Math.abs(seconds) < limit) return relative.format(Math.round(seconds / unit), name);
     unit = limit;
   }
-  return date.toLocaleString();
+  return absolute.format(date);
 }
 
 export function time(value, cls) {
   const date = parseTime(value);
   if (!date) return h("span", { class: cls }, value || "");
-  return h("time", { datetime: date.toISOString(), title: date.toLocaleString(), class: cls }, ago(value));
+  return h("time", { datetime: date.toISOString(), title: absolute.format(date), class: cls }, ago(value));
+}
+
+/** A long path shortened from the left, so the folder names that tell projects apart stay visible. */
+export function shortPath(path, max = 36) {
+  if (!path || path.length <= max) return path || "";
+  const sep = path.includes("\\") ? "\\" : "/";
+  const parts = path.split(sep);
+  let tail = parts.pop();
+  while (parts.length && tail.length + parts[parts.length - 1].length + 1 <= max - 2) tail = parts.pop() + sep + tail;
+  return "…" + sep + tail;
 }
 
 export function stateBadge(state) {
