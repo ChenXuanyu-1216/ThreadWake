@@ -19,6 +19,29 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def lane_rules(session):
+    """The hub rules that act on a session's lane: its own, the other agent's reviews, and its sub-tasks."""
+    rules = [session_rule(session), review_rule_name(session["project"], other_agent(session["agent"]))]
+    if session["handoff"]:
+        rules.append(handoff_rule_name(session["project"], session["mode"], session["agent"]))
+    return rules
+
+
+def session_state(session, facts, last_message):
+    """waiting (a decision is open), running, failed, idle, or None when the hub's database cannot be read."""
+    keys = [(rule, session["id"]) for rule in lane_rules(session)]
+    if facts and any(key in facts["open"] for key in keys):
+        return "waiting"
+    if last_message == "pending" or (facts and any(key in facts["active"] for key in keys)):
+        return "running"
+    if last_message == "failed":
+        return "failed"
+    if facts is None:
+        return None
+    latest = max((facts["latest"][key] for key in keys if key in facts["latest"]), default=None)
+    return "failed" if latest and latest[1] == "failed" else "idle"
+
+
 def identifier():
     return uuid.uuid4().hex
 
@@ -132,13 +155,42 @@ class Workspace:
 
     def overview(self):
         with closing(self.connect()) as db:
-            return {
+            result = {
                 "projects": [dict(row) for row in db.execute("SELECT * FROM projects ORDER BY created")],
                 "sessions": [dict(row) for row in db.execute("SELECT * FROM sessions ORDER BY created DESC")],
                 "schedules": [dict(row) for row in db.execute(
                     """SELECT schedules.*,sessions.project,sessions.mode,sessions.agent FROM schedules
                        JOIN sessions ON sessions.id=schedules.session ORDER BY schedules.created DESC""")],
             }
+            latest = {row["session"]: row["state"] for row in db.execute(
+                """SELECT session,state FROM messages AS m WHERE rowid=(SELECT rowid FROM messages
+                   WHERE session=m.session ORDER BY created DESC, rowid DESC LIMIT 1)""")}
+        facts = self.hub_facts()
+        for session in result["sessions"]:
+            session["state"] = session_state(session, facts, latest.get(session["id"]))
+        return result
+
+    @staticmethod
+    def hub_facts():
+        """What the hub knows about every lane, read-only: open decisions, active runs and each rule's latest run.
+
+        Returns empty facts before the hub has a database and None when its database cannot be read."""
+        hub_path = profile() / "hub.db"
+        if not hub_path.is_file():
+            return {"open": set(), "active": set(), "latest": {}}
+        try:
+            with closing(sqlite3.connect(hub_path.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
+                return {
+                    "open": set(db.execute("SELECT DISTINCT rule,lane FROM cards WHERE state='open'")),
+                    # The engine counts a run whose outcome it lost ('unknown') as active too.
+                    "active": set(db.execute(
+                        "SELECT DISTINCT rule,lane FROM runs WHERE state IN ('queued','claimed','unknown')")),
+                    "latest": {(rule, lane): (run, state) for run, rule, lane, state in db.execute(
+                        "SELECT id,rule,lane,state FROM runs WHERE id IN (SELECT MAX(id) FROM runs GROUP BY rule,lane)")},
+                }
+        except sqlite3.OperationalError:
+            # A first-time or restarting hub may not have created its views yet.
+            return None
 
     def schedule(self, data):
         if any(not isinstance(data.get(field), str) for field in ("title", "prompt", "mode", "start", "project")):
