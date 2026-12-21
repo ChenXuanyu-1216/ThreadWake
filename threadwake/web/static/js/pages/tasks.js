@@ -1,6 +1,8 @@
 // Tasks: scheduled Codex or Claude Code work across projects, plus the hub's other schedules.
 "use strict";
 
+import { t, diagnostic, pollSummary } from "../language.js";
+
 import { $, button, clear, due, empty, h, stateBadge } from "../dom.js";
 import { agentName, app, claudeStatus, perform } from "../state.js";
 import { openProjectDialog, openSession, project } from "./sessions.js";
@@ -19,21 +21,21 @@ export function render() {
   $("schedule-task").disabled = app.busy || !hub.online;
   clear($("task-list"), schedules.length ? schedules.map((task) => {
     const live = task.state === "active" || task.state === "paused";
-    const name = projects.find((p) => p.id === task.project)?.name || "Unknown project";
+    const name = projects.find((p) => p.id === task.project)?.name || t("Unknown project");
     return h("article", { class: "row" },
       h("div", { class: "row-main" },
         h("h3", {}, task.title),
-        h("p", { class: "meta" }, `${name}, ${agentName(task.agent)}, ${REPEATS[task.interval_minutes] || "custom"}, ${task.mode === "edit" ? "edits files" : "read only"}`),
+        h("p", { class: "meta" }, `${name}, ${agentName(task.agent)}, ${t(REPEATS[task.interval_minutes]) || t("custom")}, ${task.mode === "edit" ? t("edits files") : t("read only")}`),
         h("p", { class: "plain clamp" }, task.prompt)),
       h("div", { class: "row-side" },
-        h("span", { class: `badge badge-${task.state}` }, STATES[task.state] || task.state),
-        live ? h("small", { class: "meta" }, task.state === "paused" ? "Not running" : due(task.next_at)) : null,
+        h("span", { class: `badge badge-${task.state}` }, t(STATES[task.state]) || task.state),
+        live ? h("small", { class: "meta" }, task.state === "paused" ? t("Not running") : due(task.next_at)) : null,
         h("div", { class: "actions" },
-          button("Open session", () => openSession(task.project, task.session), { class: "small" }),
-          action("Run now", task.id, "run"),
-          live ? action(task.state === "paused" ? "Resume" : "Pause", task.id, task.state === "paused" ? "resume" : "pause") : null,
-          live ? action("Cancel", task.id, "cancel") : null)));
-  }) : empty("No scheduled tasks", "Schedule a recurring report, a nightly check or a one-off task for later."));
+          button(t("Open session"), () => openSession(task.project, task.session), { class: "small" }),
+          action(t("Run now"), task.id, "run"),
+          live ? action(task.state === "paused" ? t("Resume") : t("Pause"), task.id, task.state === "paused" ? "resume" : "pause") : null,
+          live ? action(t("Cancel"), task.id, "cancel") : null)));
+  }) : empty(t("No scheduled tasks"), t("Schedule a recurring report, a nightly check or a one-off task for later.")));
 
   const lines = (hub.lines || []).filter((line) => line.next && line.id !== "workspace-scheduler");
   clear($("native-task-list"), lines.length ? lines.map((line) => h("article", { class: "row" },
@@ -41,13 +43,13 @@ export function render() {
       h("h3", {}, line.name || line.id),
       h("p", { class: "meta" }, line.every || ""),
       h("ul", { class: "line-list" }, (hub.runs || []).filter((run) => run.rule === line.id).slice(0, 3).map((run) =>
-        h("li", {}, h("span", {}, `Run ${run.id}: ${run.summary || run.error || ""}`), stateBadge(run.state))))),
+        h("li", {}, h("span", {}, `${t("Run {0}", run.id)}: ${(line.id.startsWith("github-poll:") ? pollSummary(run.summary) : run.summary) || diagnostic(run.error) || ""}`), stateBadge(run.state))))),
     h("div", { class: "row-side" },
-      h("small", { class: "meta" }, line.paused ? "Paused" : due(line.next)),
+      h("small", { class: "meta" }, line.paused ? t("Paused") : due(line.next)),
       h("div", { class: "actions" },
-        action("Run now", line.id, "run", true),
-        action(line.paused ? "Resume" : "Pause", line.id, line.paused ? "resume" : "pause", true)))))
-    : h("p", { class: "meta" }, hub.online ? "No other schedules." : "Start the hub to see its schedules."));
+        action(t("Run now"), line.id, "run", true),
+        action(line.paused ? t("Resume") : t("Pause"), line.id, line.paused ? "resume" : "pause", true)))))
+    : h("p", { class: "meta" }, hub.online ? t("No other schedules.") : t("Start the hub to see its schedules.")));
 }
 
 export function setup() {
@@ -61,7 +63,7 @@ export function setup() {
     const claude = claudeStatus();
     const option = $("task-agent").querySelector('option[value="claude"]');
     option.disabled = claude.state !== "ready";
-    option.textContent = claude.state === "ready" ? "Claude Code" : `Claude Code (${claude.message})`;
+    option.textContent = claude.state === "ready" ? "Claude Code" : `Claude Code (${diagnostic(claude.message)})`;
     if (option.disabled) $("task-agent").value = "codex";
     $("schedule-dialog").showModal();
   });

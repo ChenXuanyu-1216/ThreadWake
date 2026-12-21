@@ -19,7 +19,7 @@ from unittest.mock import patch
 import urllib.error
 import urllib.request
 
-from threadwake.hub import claude
+from threadwake.hub import claude, codex
 from threadwake.hub.evidence import read_turns
 from threadwake.web.server import Server
 from threadwake.workspace.dispatch import event_type, register_rule, rule_name
@@ -39,6 +39,19 @@ def base_config(**agents):
 
 
 class AvailabilityTests(unittest.TestCase):
+    def test_codex_checks_login_without_returning_account_details(self):
+        self.assertEqual(codex.check(None)["state"], "missing")
+        self.assertEqual(codex.check(fake("Not logged in", 1))["state"], "signed_out")
+        self.assertEqual(codex.check(fake("unexpected failure", 2))["state"], "unavailable")
+        result = codex.check(fake("Logged in as someone@example.com"))
+        self.assertEqual(result["state"], "ready")
+        self.assertNotIn("someone", str(result))
+
+    def test_timeout_is_not_a_missing_installation(self):
+        with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("status", 20)):
+            for agent in (codex, claude):
+                self.assertEqual(agent.check(["tool"])["state"], "unavailable")
+
     def test_check_reports_missing_signed_out_and_ready(self):
         self.assertEqual(claude.check(None)["state"], "missing")
         self.assertEqual(claude.check([str(Path(tempfile.gettempdir()) / "no-such-claude.exe")])["state"], "missing")
@@ -270,10 +283,13 @@ class ClaudeRouteTests(unittest.TestCase):
         except urllib.error.HTTPError as error:
             return error.code, json.loads(error.read())
 
-    def test_overview_reports_claude_code_availability(self):
-        with patch.object(self.server.api.claude, "get", return_value={"state": "ready", "message": "Ready"}):
+    def test_overview_reports_both_agents_without_a_hub(self):
+        agents = {"claude": claude.verdict("ready"), "codex": codex.verdict("signed_out")}
+        with patch.object(self.server.api.claude, "get", return_value=agents["claude"]), \
+                patch.object(self.server.api.codex, "get", return_value=agents["codex"]):
             _, body = self.call("/api/overview")
-        self.assertEqual(body["agents"], {"claude": {"state": "ready", "message": "Ready"}})
+        self.assertFalse(body["hub"]["online"])
+        self.assertEqual(body["agents"], agents)
 
     def test_creating_a_claude_session_through_the_api(self):
         folder = self.base / "project"

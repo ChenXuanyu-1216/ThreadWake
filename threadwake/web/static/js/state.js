@@ -1,6 +1,8 @@
 // Shared app state and the API client. Pages import this module; it imports no page.
 "use strict";
 
+import { t, diagnostic } from "./language.js";
+
 import { $ } from "./dom.js";
 
 const token = document.querySelector('meta[name="threadwake-token"]').content;
@@ -31,12 +33,12 @@ export async function api(path, data) {
   const post = data !== undefined;
   const response = await fetch(path, {
     method: post ? "POST" : "GET",
-    headers: { "X-Threadwake-Token": token, ...(post ? { "Content-Type": "application/json" } : {}) },
+    headers: { "X-Threadwake-Token": token, "X-Threadwake-Language": document.documentElement.lang, ...(post ? { "Content-Type": "application/json" } : {}) },
     ...(post ? { body: JSON.stringify(data) } : {}),
   });
   let result = {};
   try { result = await response.json(); } catch { /* A non-JSON failure keeps the generic message. */ }
-  if (!response.ok) throw new ApiError(result.error || `Request failed (HTTP ${response.status}).`, response.status, result.code);
+  if (!response.ok) throw new ApiError(result.error || t("Request failed (HTTP {0}).", response.status), response.status, result.code);
   return result;
 }
 
@@ -46,7 +48,7 @@ export function notify(text, kind = "info") {
   const node = $("notice");
   clearTimeout(noticeTimer);
   node.hidden = !text;
-  node.textContent = text || "";
+  node.textContent = kind === "error" ? diagnostic(text) : text || "";
   node.dataset.kind = kind;
   if (text && kind !== "error") noticeTimer = setTimeout(() => { node.hidden = true; }, 6000);
 }

@@ -16,6 +16,7 @@ import sys
 from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
+from ..hub.messages import native_messages
 from ..hub.rules import migrate
 from ..ledger.history import HistoryError
 from ..paths import runs_db
@@ -130,7 +131,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(data, dict):
                     raise ValueError("Expected a JSON object.")
             query = {key: values[0] for key, values in parse_qs(url.query).items()}
-            self.json(200, server.api.handle(method, url.path, query, data))
+            token = native_messages.set(self.headers.get("X-Threadwake-Language") == "zh-CN")
+            try:
+                result = server.api.handle(method, url.path, query, data)
+            finally:
+                native_messages.reset(token)
+            self.json(200, result)
         except HistoryError as exc:
             self.json(exc.status, {"error": exc.message, "code": exc.code})
         except sqlite3.Error as exc:

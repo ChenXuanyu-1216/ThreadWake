@@ -16,6 +16,7 @@ MESSAGES = {
     "missing": "Install Claude Code, or set THREADWAKE_CLAUDE to its executable.",
     "signed_out": "Sign in to Claude Code with: claude auth login",
     "ready": "Claude Code is ready.",
+    "unavailable": "Could not check Claude Code. Run claude auth status in a terminal.",
 }
 
 
@@ -38,8 +39,10 @@ def check(command):
     try:
         result = subprocess.run([*command, "auth", "status"], capture_output=True, encoding="utf-8",
                                 errors="replace", timeout=20, stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.TimeoutExpired):
+    except FileNotFoundError:
         return verdict("missing")
+    except (OSError, subprocess.TimeoutExpired):
+        return verdict("unavailable")
     try:
         status = json.loads(result.stdout)
     except ValueError:
@@ -48,9 +51,10 @@ def check(command):
 
 
 class Availability:
-    """A cached check that refreshes in the background, so a slow `claude` never holds up a page load."""
+    """A cached check that refreshes in the background, so a slow CLI never holds up a page load."""
 
-    def __init__(self, probe=None, ttl=60):
+    def __init__(self, probe=None, ttl=60, checking=None):
+        self.checking = checking or verdict("checking")
         self.probe = probe or (lambda: check(locate()))
         self.ttl = ttl
         self.lock = threading.Lock()
@@ -64,7 +68,7 @@ class Availability:
             if stale and (self.thread is None or not self.thread.is_alive()):
                 self.thread = threading.Thread(target=self.refresh, daemon=True)
                 self.thread.start()
-            return self.value or verdict("checking")
+            return self.value or self.checking
 
     def refresh(self):
         value = self.probe()

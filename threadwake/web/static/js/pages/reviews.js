@@ -1,6 +1,8 @@
 // PR reviews: public repositories polled by the hub and Codex's read-only reviews of their PRs.
 "use strict";
 
+import { t, diagnostic, pollSummary } from "../language.js";
+
 import { $, button, clear, due, empty, h, plural, safeGithubUrl, stateBadge, time } from "../dom.js";
 import { inline, markdown } from "../markdown.js";
 import { api, app, notify, perform, storage } from "../state.js";
@@ -14,7 +16,7 @@ const reports = new Map();  // run id -> { answers } | { error } | "loading"
 
 const repos = () => app.model.reviews || [];
 const current = () => repos().find((item) => item.repo === selected);
-const key = () => `${selected}:${kind}`;
+const key = () => `${document.documentElement.lang}:${selected}:${kind}`;
 
 function keepSelection() {
   if (!current()) selected = repos()[0]?.repo || null;
@@ -30,15 +32,15 @@ function choose(repo) {
 }
 
 function schedule(line) {
-  if (!line) return "Not scheduled";
-  if (line.paused) return "Polling paused";
-  return [due(line.next, "Next check ", "Check due now"), line.every ? ` (${line.every})` : ""];
+  if (!line) return t("Not scheduled");
+  if (line.paused) return t("Polling paused");
+  return [due(line.next, t("Next check "), t("Check due now")), line.every ? ` (${line.every})` : ""];
 }
 
 function reportBlock(run) {
   const report = reports.get(run.id);
   if (!report) {
-    return button("Read full report", async () => {
+    return button(t("Read full report"), async () => {
       reports.set(run.id, "loading");
       render();
       try { reports.set(run.id, await api(`/api/reviews/report?run=${run.id}`)); }
@@ -46,18 +48,18 @@ function reportBlock(run) {
       render();
     }, { class: "small" });
   }
-  if (report === "loading") return h("p", { class: "meta" }, "Reading the worker log.");
-  if (report.error) return h("p", { class: "error-text" }, report.error);
+  if (report === "loading") return h("p", { class: "meta" }, t("Reading the worker log."));
+  if (report.error) return h("p", { class: "error-text" }, diagnostic(report.error));
   return h("div", { class: "report" }, report.answers.map((turn) => h("section", {},
-    report.answers.length > 1 ? h("h4", {}, `Attempt ${turn.attempt}, turn ${turn.turn}`) : null, markdown(turn.answer))));
+    report.answers.length > 1 ? h("h4", {}, t("Attempt {0}, turn {1}", turn.attempt, turn.turn)) : null, markdown(turn.answer))));
 }
 
 function runRow(run) {
   const links = [...new Set([run.link, ...(run.events || []).map((e) => e.link)].map(safeGithubUrl).filter(Boolean))];
   return h("li", { class: "run" },
-    h("div", { class: "run-head" }, h("strong", {}, `Run ${run.id}`), time(run.createdAt), stateBadge(run.state)),
-    run.summary ? h("p", { class: "plain" }, inline(run.summary)) : null,
-    run.error ? h("p", { class: "error-text" }, run.error) : null,
+    h("div", { class: "run-head" }, h("strong", {}, t("Run {0}", run.id)), time(run.createdAt), stateBadge(run.state)),
+    run.summary ? h("p", { class: "plain" }, inline(kind === "poll" ? pollSummary(run.summary) : run.summary)) : null,
+    run.error ? h("p", { class: "error-text" }, diagnostic(run.error)) : null,
     links.length ? h("p", { class: "links" }, links.map((href) =>
       h("a", { href, target: "_blank", rel: "noopener noreferrer" }, href.replace("https://github.com/", "")))) : null,
     kind === "review" && run.state === "done" ? reportBlock(run) : null);
@@ -67,12 +69,12 @@ function renderMain() {
   const main = $("review-main");
   const repo = current();
   if (!app.model.hub.online && !repos().length) {
-    clear(main, empty("Start the hub to review PRs", "PR reviews run in the background hub. Start it from the sidebar, then add a repository."));
+    clear(main, empty(t("Start the hub to review PRs"), t("PR reviews run in the background hub. Start it from the sidebar, then add a repository.")));
     return;
   }
   if (!repo) {
-    clear(main, empty("Review pull requests automatically",
-      "Add a public repository. The hub checks it for ready PRs, Codex reviews each new revision read-only, and you decide what happens next. Nothing is posted to GitHub."));
+    clear(main, empty(t("Review pull requests automatically"),
+      t("Add a public repository. The hub checks it for ready PRs, Codex reviews each new revision read-only, and you decide what happens next. Nothing is posted to GitHub.")));
     return;
   }
   const rule = `github-review:${repo.repo}`;
@@ -83,22 +85,22 @@ function renderMain() {
     h("header", { class: "page-head" },
       h("div", {}, h("h1", { id: "reviews-title" }, repo.repo), h("p", { class: "meta" }, schedule(repo.poll))),
       h("div", { class: "actions" },
-        button("Check now", () => perform("/api/reviews/poll", { repo: repo.repo }, () => notify("Check queued. It appears under Checks.")),
+        button(t("Check now"), () => perform("/api/reviews/poll", { repo: repo.repo }, () => notify(t("Check queued. It appears under Checks."))),
           { class: "primary", disabled: app.busy || paused || !app.model.hub.online }),
-        button(paused ? "Resume checks" : "Pause checks", () => perform("/api/automations/action",
+        button(paused ? t("Resume checks") : t("Pause checks"), () => perform("/api/automations/action",
           { id: `github-poll:${repo.repo}`, action: paused ? "resume" : "pause" }), { disabled: app.busy || !app.model.hub.online }),
-        h("a", { class: "button", href: safeGithubUrl(`https://github.com/${repo.repo}/pulls`), target: "_blank", rel: "noopener noreferrer" }, "Open PRs"))),
-    cards.length ? h("section", { class: "callout" }, h("h2", {}, plural(cards.length, "review decision") + " waiting"),
+        h("a", { class: "button", href: safeGithubUrl(`https://github.com/${repo.repo}/pulls`), target: "_blank", rel: "noopener noreferrer" }, t("Open PRs")))),
+    cards.length ? h("section", { class: "callout" }, h("h2", {}, plural(cards.length, "review decision") + t(" waiting")),
       cards.map((card) => decision(card))) : null,
-    h("div", { class: "tabs", role: "group", "aria-label": "Activity type" },
-      ["review", "poll"].map((name) => button(name === "review" ? "Reviews" : "Checks", () => { kind = name; runs = null; render(); load(); },
+    h("div", { class: "tabs", role: "group", "aria-label": t("Activity type") },
+      ["review", "poll"].map((name) => button(name === "review" ? t("Reviews") : t("Checks"), () => { kind = name; runs = null; render(); load(); },
         { "aria-pressed": String(kind === name), class: kind === name ? "tab active" : "tab" }))),
-    runsError ? h("p", { class: "error-text" }, runsError)
-      : list === null ? h("p", { class: "meta" }, "Loading.")
+    runsError ? h("p", { class: "error-text" }, diagnostic(runsError))
+      : list === null ? h("p", { class: "meta" }, t("Loading."))
       : list.length ? h("ol", { class: "runs" }, list.map(runRow))
-      : empty(kind === "review" ? "No reviews yet" : "No checks yet",
-          kind === "review" ? "Reviews appear after a check finds a ready pull request." : "Choose Check now to look for ready pull requests."),
-    runs?.nextBefore && runs.key === key() ? button("Show older", () => load(runs.nextBefore), { class: "quiet" }) : null);
+      : empty(kind === "review" ? t("No reviews yet") : t("No checks yet"),
+          kind === "review" ? t("Reviews appear after a check finds a ready pull request.") : t("Choose Check now to look for ready pull requests.")),
+    runs?.nextBefore && runs.key === key() ? button(t("Show older"), () => load(runs.nextBefore), { class: "quiet" }) : null);
 }
 
 export function render() {
@@ -106,8 +108,8 @@ export function render() {
   clear($("review-repos"), repos().length ? repos().map((item) => h("button", {
     type: "button", class: "pick" + (item.repo === selected ? " selected" : ""), "aria-current": item.repo === selected ? "true" : null,
     onclick: () => choose(item.repo),
-  }, h("strong", {}, item.repo), h("small", {}, item.poll?.paused ? "Paused" : item.poll?.every || "Scheduled")))
-    : h("p", { class: "meta pad" }, "No repositories yet."));
+  }, h("strong", {}, item.repo), h("small", {}, item.poll?.paused ? t("Paused") : item.poll?.every || t("Scheduled"))))
+    : h("p", { class: "meta pad" }, t("No repositories yet.")));
   renderMain();
 }
 
@@ -142,7 +144,7 @@ export function setup() {
       $("review-repo").value = "";
       selected = result.repo;
       runs = null;
-      notify(`PR reviews enabled for ${result.repo}. The first check runs once the hub reloads its rules.`);
+      notify(t("PR reviews enabled for {0}. The first check runs once the hub reloads its rules.", result.repo));
     });
   });
 }

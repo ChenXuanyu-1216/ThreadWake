@@ -4,6 +4,7 @@ from urllib.parse import quote
 
 from ..github import account as github
 from ..github import reviews
+from ..hub import codex
 from ..hub.claude import Availability
 from ..hub.client import hub_call, hub_state
 from ..hub.engine import run_loop
@@ -33,6 +34,7 @@ class Api:
         self.history_db = history_db
         self.shutdown = shutdown
         self.start_lock = threading.Lock()
+        self.codex = Availability(lambda: codex.check(codex.locate()), checking=codex.verdict("checking"))
         self.claude = Availability()
         self.routes = {
             ("GET", "/api/overview"): self.overview,
@@ -79,7 +81,7 @@ class Api:
                              "lines": state["lines"], "runs": state["runs"], "agents": state["agents"]}
         result["reviews"] = reviews.repositories(state)
         result["history"] = history.status(self.history_db)
-        result["agents"] = {"claude": self.claude.get()}
+        result["agents"] = {"codex": self.codex.get(), "claude": self.claude.get()}
         return result
 
     def automation(self, _query, data):

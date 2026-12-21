@@ -1,8 +1,10 @@
 // App shell: hash routing, the hub status rail and the shared refresh loop.
 "use strict";
 
+import { t, setupLanguage } from "./language.js";
+
 import { $, h } from "./dom.js";
-import { api, app, claudeStatus, notify, perform } from "./state.js";
+import { AGENTS, api, app, notify, perform, storage } from "./state.js";
 import * as github from "./pages/github.js";
 import * as history from "./pages/history.js";
 import * as reviews from "./pages/reviews.js";
@@ -23,6 +25,37 @@ function count(id, value, label) {
   $(id).title = value ? `${value} ${label}` : "";
 }
 
+const setupGuides = {
+  codex: { url: "https://developers.openai.com/codex/cli/", login: "codex login", status: "codex login status" },
+  claude: { url: "https://code.claude.com/docs/en/quickstart", login: "claude auth login", status: "claude auth status" },
+};
+
+function renderAgent(id, agent) {
+  const state = agent?.state || "checking";
+  const name = AGENTS[id];
+  const guide = setupGuides[id];
+  const help = $(id + "-help");
+  // Keep keyboard focus on the installation link across periodic overview refreshes.
+  const key = document.documentElement.lang + ":" + state;
+  if (help.dataset.key === key) return;
+  help.dataset.key = key;
+  const labels = { checking: "Checking {0}", ready: "{0} ready", missing: "{0} not found",
+    signed_out: "{0} signed out", unavailable: "{0} unavailable" };
+  $(id + "-dot").className = "dot " + ({ ready: "online", checking: "pending", signed_out: "warn" }[state] || "");
+  $(id + "-status").textContent = t(labels[state], name);
+  help.replaceChildren();
+  if (state === "missing") {
+    help.append(h("a", { href: guide.url, target: "_blank", rel: "noopener noreferrer" },
+      t("Install {0}", id === "codex" ? "Codex CLI" : name)), h("p", {}, t("Then reopen Threadwake and sign in from a terminal.")));
+  }
+  if (state === "missing" || state === "signed_out") {
+    if (state === "signed_out") help.append(t("Sign in from a terminal."));
+    help.append(h("code", {}, guide.login));
+  } else if (state === "unavailable") {
+    help.append(t("Check in a terminal."), h("code", {}, guide.status));
+  }
+}
+
 function renderShell() {
   const { hub, schedules = [] } = app.model;
   for (const link of document.querySelectorAll(".nav a")) {
@@ -36,16 +69,12 @@ function renderShell() {
   const cards = hub.cards || [];
   const reviewing = cards.filter((card) => card.rule?.startsWith("github-review:")).length;
   const failed = schedules.filter((task) => task.state === "failed").length;
-  count("count-sessions", cards.length - reviewing, "waiting for you");
-  count("count-reviews", reviewing, "review decisions waiting");
-  count("count-tasks", failed, failed === 1 ? "delivery failed" : "deliveries failed");
+  count("count-sessions", cards.length - reviewing, t("waiting for you"));
+  count("count-reviews", reviewing, t("review decisions waiting"));
+  count("count-tasks", failed, failed === 1 ? t("delivery failed") : t("deliveries failed"));
   $("hub-dot").classList.toggle("online", Boolean(hub.online));
-  $("hub-status").textContent = hub.online ? "Hub running" : "Hub stopped";
-  const claude = claudeStatus();
-  $("claude-dot").className = "dot " + ({ ready: "online", checking: "pending", signed_out: "warn" }[claude.state] || "");
-  $("claude-status").textContent = { ready: "Claude Code ready", checking: "Checking Claude Code",
-    signed_out: "Claude Code signed out", missing: "Claude Code not found" }[claude.state] || "Claude Code unavailable";
-  $("claude-line").title = claude.message;
+  $("hub-status").textContent = hub.online ? t("Hub running") : t("Hub stopped");
+  for (const id of Object.keys(AGENTS)) renderAgent(id, app.model.agents[id]);
   $("start-hub").hidden = Boolean(hub.online);
   $("start-hub").disabled = app.busy;
   document.body.classList.toggle("is-busy", app.busy);
@@ -76,19 +105,23 @@ function navigate() {
   app.page = page;
   if (page === "history") history.route(param);
   app.render();
-  if (changed) {
-    PAGES[page].load?.();
-    document.title = page === "sessions" ? "Threadwake" : `${document.querySelector(`.nav a[data-page="${page}"]`).firstChild.textContent.trim()} - Threadwake`;
-  }
+  if (changed) PAGES[page].load?.();
+  document.title = page === "sessions" ? "Threadwake" : `${document.querySelector(`.nav a[data-page="${page}"]`).firstChild.textContent.trim()} - Threadwake`;
 }
 
 function setup() {
+  setupLanguage($("language"), storage, () => {
+    notify("");
+    navigate();
+    history.redrawDetail();
+    app.refresh();
+  });
   for (const page of Object.values(PAGES)) page.setup();
   document.querySelectorAll("[data-close]").forEach((node) =>
     node.addEventListener("click", () => $(node.dataset.close).close()));
   $("start-hub").addEventListener("click", () => {
-    notify("Starting the hub and registering it to start when you sign in to Windows.");
-    perform("/api/start", {}, () => notify("Hub running."));
+    notify(t("Starting the hub and registering it to start when you sign in to Windows."));
+    perform("/api/start", {}, () => notify(t("Hub running.")));
   });
   $("close-app").addEventListener("click", async () => {
     if (app.busy) return;
@@ -96,8 +129,8 @@ function setup() {
       await api("/api/shutdown", {});
       app.closed = true;
       document.body.replaceChildren(h("main", { class: "closed" },
-        h("h1", {}, "Threadwake is closed"),
-        h("p", {}, "The hub keeps running scheduled tasks and reviews. Open Threadwake again from its desktop launcher.")));
+        h("h1", {}, t("Threadwake is closed")),
+        h("p", {}, t("The hub keeps running scheduled tasks and reviews. Open Threadwake again from its desktop launcher."))));
     } catch (error) { notify(error.message, "error"); }
   });
   window.addEventListener("hashchange", navigate);

@@ -108,7 +108,10 @@ label { display: block; font-weight: 600; font-size: 0.88rem; margin: 0.9rem 0 0
 
 /* ---------- Shell ---------- */
 .shell { display: grid; grid-template-columns: 208px minmax(0, 1fr); height: 100vh; }
+.language { display: grid; gap: 0.3rem; font-size: 0.88rem; }
+.language select { min-width: 0; font-size: 0.82rem; padding-inline: 0.25rem; }
 .rail {
+  overflow-y: auto;
   display: flex; flex-direction: column; gap: 1.4rem; padding: 1.1rem 0.8rem 1rem;
   background: var(--surface); border-right: 1px solid var(--line); min-height: 0;
 }
@@ -126,6 +129,9 @@ label { display: block; font-weight: 600; font-size: 0.88rem; margin: 0.9rem 0 0
 #count-tasks { color: var(--madder); }
 .hub { margin-top: auto; display: grid; gap: 0.5rem; padding: 0.8rem 0.4rem 0; border-top: 1px solid var(--line); }
 .hub-line { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 0.88rem; }
+.agent-help { margin: 0.2rem 0 0 17px; font-size: 0.8rem; color: var(--slate); overflow-wrap: anywhere; }
+.agent-help:empty { display: none; }
+.agent-help code { display: block; margin-top: 0.2rem; color: var(--ink); font-size: 0.8rem; user-select: all; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--madder); flex: none; }
 .dot.online { background: var(--loom); }
 .dot.pending { background: var(--slate); }
@@ -370,7 +376,10 @@ dialog h2 { font-size: 1.3rem; margin-bottom: 0.4rem; }
   .nav { order: 3; width: 100%; display: flex; overflow-x: auto; gap: 0.2rem; }
   .nav a { flex: none; border-left: 0; border-bottom: 3px solid transparent; border-radius: var(--radius) var(--radius) 0 0; }
   .nav a.active { border-bottom-color: var(--loom); }
-  .hub { margin: 0 0 0 auto; padding: 0; border: 0; display: flex; align-items: center; }
+  .agent-status { max-width: 15rem; }
+  .language { display: flex; align-items: center; }
+  .language select { width: auto; }
+  .hub { flex-wrap: wrap; margin: 0 0 0 auto; padding: 0; border: 0; display: flex; align-items: center; }
   .content { overflow: visible; }
   .page, .page-sessions, .page-split { display: block; height: auto; }
   .lists { border-right: 0; border-bottom: 1px solid var(--line); max-height: 40vh; padding: 0.8rem 1rem; }

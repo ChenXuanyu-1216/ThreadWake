@@ -168,6 +168,25 @@ check("a notice card offers Mark handled", () => {
   assert.deepEqual(buttons.map((b) => b.textContent), ["Mark handled"]);
 });
 
+const { resolveLanguage, t } = await import(pathToFileURL(join(JS, "language.js")));
+check("system language and explicit overrides", () => {
+  assert.equal(resolveLanguage("system", "zh-Hans-CN"), "zh-CN");
+  assert.equal(resolveLanguage("system", "fr-FR"), "en");
+  assert.equal(resolveLanguage("en", "zh-CN"), "en");
+  assert.equal(resolveLanguage("zh-CN", "en-US"), "zh-CN");
+});
+check("changing language updates dates and labels but preserves agent words", () => {
+  document.documentElement.lang = "zh-CN";
+  assert.equal(dom.due(minutes(-1)).textContent, "现在到期");
+  assert.match(dom.ago(minutes(5)), /分钟/);
+  assert.equal(t("Run {0}", 17), "运行 17");
+  const node = decision({ ...card, title: "Tasks", options: ["Cancel", "Send"] });
+  assert.equal(node.querySelector("h3").textContent, "Tasks");
+  assert.equal(node.querySelectorAll("button")[1].textContent, "Send推荐");
+  document.documentElement.lang = "en";
+  assert.equal(t("Run {0}", 17), "Run 17");
+});
+
 // ---------- Every module's named imports exist ----------
 // A missing export only fails when the browser links the module, which node --check does not catch.
 const modules = [...readdirSync(JS).map((f) => join(JS, f)), ...readdirSync(join(JS, "pages")).map((f) => join(JS, "pages", f))]

@@ -12,8 +12,12 @@ Parts are marked in three ways:
 A template with fewer than two Chinese characters of its own, or one marked for use inside other templates only, never
 applies to a whole field: it is a label or a fragment.
 """
+from contextvars import ContextVar
 from functools import lru_cache
 import re
+
+# The bundled engine emits Simplified Chinese. CLI and existing API clients use English.
+native_messages = ContextVar("native_messages", default=False)
 
 HAN = re.compile(r"[\u4e00-\u9fff]")
 VALUE, FREE = "value", "free"
@@ -458,7 +462,7 @@ def translate(text, nested=False):
     """The English for an engine message, or the text unchanged when it is not one.
 
     `nested` allows the templates that only ever appear inside other messages; it is for checking the table."""
-    if not isinstance(text, str) or not HAN.search(text):
+    if native_messages.get() or not isinstance(text, str) or not HAN.search(text):
         return text
     return render(text, ANY if nested else TOP)[0]
 
@@ -476,14 +480,20 @@ def describe_schedule(every):
     if not match:
         return every
     minute, hour = match.groups()
+    chinese = native_messages.get()
     if minute == "*" and hour == "*":
-        return "Every minute"
+        return "每分钟" if chinese else "Every minute"
     if minute.startswith("*/") and minute[2:].isdigit() and hour == "*":
-        return f"Every {int(minute[2:])} minutes"
+        count = int(minute[2:])
+        return f"每 {count} 分钟" if chinese else f"Every {count} minutes"
     if minute.isdigit() and hour == "*":
+        if chinese:
+            return "每小时" if int(minute) == 0 else f"每小时第 {int(minute)} 分钟"
         return "Every hour" if int(minute) == 0 else f"Every hour at :{int(minute):02d}"
     if minute.isdigit() and hour.startswith("*/") and hour[2:].isdigit():
         count = int(hour[2:])
+        if chinese:
+            return f"每 {count} 小时" + (f"的第 {int(minute)} 分钟" if int(minute) else "")
         words = f"Every {count} hours"
         return words if int(minute) == 0 else f"{words} at :{int(minute):02d}"
     return every

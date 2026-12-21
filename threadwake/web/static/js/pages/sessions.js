@@ -1,6 +1,8 @@
 // Sessions: projects, their Codex and Claude Code sessions, and each session drawn as one thread of events.
 "use strict";
 
+import { t, diagnostic } from "../language.js";
+
 import { decision } from "../decision.js";
 import { $, button, clear, due, empty, h, plural, shortPath, stateBadge, time } from "../dom.js";
 import { inline, markdown } from "../markdown.js";
@@ -51,42 +53,46 @@ function pick(title, subtitle, selected, onclick, { hint, state } = {}) {
   return h("button", { type: "button", class: "pick" + (selected ? " selected" : ""), "aria-current": selected ? "true" : null, onclick, title: hint },
     h("span", { class: "pick-title" },
       known ? h("span", { class: "stitch", dataset: { state }, "aria-hidden": "true" }) : null, h("strong", {}, title)),
-    h("small", {}, known && STATES[state] ? [h("span", { class: `pick-state state-${state}` }, STATES[state]), " "] : null, subtitle));
+    h("small", {}, known && STATES[state] ? [h("span", { class: `pick-state state-${state}` }, t(STATES[state])), " "] : null, subtitle));
+}
+
+function sessionTitle(item) {
+  return item?.title === "New session" ? t("New session") : item?.title;
 }
 
 function renderLists() {
   clear($("project-list"), app.model.projects.length ? app.model.projects.map((item) =>
     pick(item.name, item.github_repo || shortPath(item.path, 30), item.id === projectId, () => selectProject(item.id), { hint: item.path }))
-    : h("p", { class: "meta pad" }, "No projects yet."));
+    : h("p", { class: "meta pad" }, t("No projects yet.")));
   const sessions = app.model.sessions.filter((row) => row.project === projectId);
   clear($("session-list"), sessions.length ? sessions.map((item) =>
-    pick(item.title, `${agentName(item.agent)}, ${item.mode === "edit" ? "edits files" : "read only"}${item.handoff ? ", hand-off" : ""}`, item.id === sessionId,
+    pick(sessionTitle(item), `${agentName(item.agent)}, ${item.mode === "edit" ? t("edits files") : t("read only")}${item.handoff ? t(", hand-off") : ""}`, item.id === sessionId,
       () => openSession(projectId, item.id), { state: item.state }))
-    : h("p", { class: "meta pad" }, projectId ? "No sessions in this project." : ""));
+    : h("p", { class: "meta pad" }, projectId ? t("No sessions in this project.") : ""));
 }
 
 function renderHeader() {
   const current = session();
-  $("session-title").textContent = current?.title || (project() ? "New session" : "Start working");
+  $("session-title").textContent = sessionTitle(current) || (project() ? t("New session") : t("Start working"));
   $("session-meta").textContent = shortPath(project()?.path, 48);
   $("session-meta").title = project()?.path || "";
   $("access").hidden = !current;
-  $("access").textContent = current?.mode === "edit" ? "Edits files" : "Read only";
+  $("access").textContent = current?.mode === "edit" ? t("Edits files") : t("Read only");
   $("access").dataset.mode = current?.mode || "";
   $("agent-badge").hidden = !current;
   $("agent-badge").textContent = agentName(current?.agent);
   const toggle = $("cross-review-toggle");
   const reviewer = current?.agent === "claude" ? "codex" : "claude";
   $("handoff-badge").hidden = !current?.handoff;
-  $("handoff-badge").title = `${agentName(current?.agent)} may pass sub-tasks to ${agentName(reviewer)}, which answers read-only.`;
+  $("handoff-badge").title = t("{0} may pass sub-tasks to {1}, which answers read-only.", agentName(current?.agent), agentName(reviewer));
   toggle.hidden = !current;
   toggle.setAttribute("aria-checked", String(Boolean(current?.cross_review)));
-  $("cross-review-label").textContent = `Cross-review by ${agentName(reviewer)}`;
-  toggle.title = `${agentName(reviewer)} checks each finished answer read-only.`;
+  $("cross-review-label").textContent = t("Cross-review by {0}", agentName(reviewer));
+  toggle.title = t("{0} checks each finished answer read-only.", agentName(reviewer));
   // Turning it on registers the reviewer with the hub, which must be running, and Claude Code must be ready.
   const reason = !current || current.cross_review ? ""
-    : !app.model.hub.online ? "Start the hub to turn it on."
-    : !agentReady(reviewer) ? claudeStatus().message : "";
+    : !app.model.hub.online ? t("Start the hub to turn it on.")
+    : !agentReady(reviewer) ? diagnostic(claudeStatus().message) : "";
   toggle.disabled = app.busy || Boolean(reason);
   $("cross-review-reason").textContent = reason;
   $("cross-review-reason").hidden = !reason;
@@ -97,11 +103,11 @@ function commandsBlock(commands) {
   const unknown = (c) => c.exit_code === null || c.exit_code === undefined;
   const failed = commands.filter((c) => c.failed || (c.exit_code !== 0 && !unknown(c))).length;
   return h("details", { class: "commands" },
-    h("summary", {}, plural(commands.length, "command") + (failed ? `, ${failed} failed` : "")),
+    h("summary", {}, plural(commands.length, "command") + (failed ? t(", {0} failed", failed) : "")),
     // Claude Code reports whether a command failed, not its exit code.
     h("ol", {}, commands.map((c) => h("li", { class: c.exit_code === 0 || (unknown(c) && c.failed === false) ? "" : "nonzero" },
-      h("code", {}, c.command || "command"),
-      h("span", { class: "exit" }, !unknown(c) ? `exit ${c.exit_code}` : c.failed ? "failed" : c.failed === false ? "succeeded" : "exit unknown")))));
+      h("code", {}, c.command || t("command")),
+      h("span", { class: "exit" }, !unknown(c) ? t("exit {0}", c.exit_code) : c.failed ? t("failed") : c.failed === false ? t("succeeded") : t("exit unknown"))))));
 }
 
 function knot(kind, head, body, extra) {
@@ -117,7 +123,7 @@ function openSessionDialog() {
   const ready = claude.state === "ready";
   $("agent-claude").disabled = !ready;
   if (!ready && $("agent-claude").checked) $("session-form").elements.agent.value = "codex";
-  $("claude-choice-note").textContent = ready ? "Your own Claude Code and its sign-in." : claude.message;
+  $("claude-choice-note").textContent = ready ? t("Your own Claude Code and its sign-in.") : diagnostic(claude.message);
   sessionNotes();
   $("session-dialog").showModal();
 }
@@ -129,14 +135,14 @@ function sessionNotes() {
   const box = $("cross-review-new");
   box.disabled = !agentReady(reviewer);
   if (box.disabled) box.checked = false;
-  $("cross-review-note").textContent = box.disabled ? `${agentName(reviewer)} is not available: ${claudeStatus().message}`
-    : `When ${agentName(form.agent.value)} finishes, ${agentName(reviewer)} checks the answer read-only. This uses more tokens.`;
+  $("cross-review-note").textContent = box.disabled ? t("{0} is not available: {1}", agentName(reviewer), diagnostic(claudeStatus().message))
+    : t("When {0} finishes, {1} checks the answer read-only. This uses more tokens.", agentName(form.agent.value), agentName(reviewer));
   const handoff = $("handoff-new");
   handoff.disabled = box.disabled;
   if (handoff.disabled) handoff.checked = false;
-  $("handoff-note").textContent = handoff.disabled ? `${agentName(reviewer)} is not available: ${claudeStatus().message}`
-    : `${agentName(form.agent.value)} may pass a sub-task to ${agentName(reviewer)}, which answers read-only. ` +
-      "Fixed for this session. This uses more tokens.";
+  $("handoff-note").textContent = handoff.disabled ? t("{0} is not available: {1}", agentName(reviewer), diagnostic(claudeStatus().message))
+    : t("{0} may pass a sub-task to {1}, which answers read-only. ", agentName(form.agent.value), agentName(reviewer)) +
+      t("Fixed for this session. This uses more tokens.");
 }
 
 function renderThread() {
@@ -146,11 +152,11 @@ function renderThread() {
   if (!sessionId || !detail || detail.session.id !== sessionId || (!detail.messages.length && !detail.runs.length)) {
     area.classList.add("is-empty");
     clear(area, h("li", {}, empty(
-      sessionId ? `What should ${agentName(session()?.agent)} work on?` : projectId ? "Start a session" : "Add your first project",
-      sessionId ? "Send a task or question. Replies, commands and decisions appear here as one thread."
-        : projectId ? "A session is one continuing conversation with Codex or Claude Code in this project."
-        : "Point Threadwake at a local folder. Your agents work there, and the hub keeps working while this page is closed.",
-      sessionId ? null : button(projectId ? "New session" : "Add project",
+      sessionId ? t("What should {0} work on?", agentName(session()?.agent)) : projectId ? t("Start a session") : t("Add your first project"),
+      sessionId ? t("Send a task or question. Replies, commands and decisions appear here as one thread.")
+        : projectId ? t("A session is one continuing conversation with Codex or Claude Code in this project.")
+        : t("Point Threadwake at a local folder. Your agents work there, and the hub keeps working while this page is closed."),
+      sessionId ? null : button(projectId ? t("New session") : t("Add project"),
         () => projectId ? openSessionDialog() : openProjectDialog(), { class: "primary" }))));
     return;
   }
@@ -163,46 +169,46 @@ function renderThread() {
   clear(area, events.map(({ kind, row }) => {
     if (kind === "user") {
       const failed = row.state === "failed";
-      return knot(failed ? "failed" : "user", [h("strong", {}, "You"), time(row.created), row.state === "sent" ? null : stateBadge(row.state)],
+      return knot(failed ? "failed" : "user", [h("strong", {}, t("You")), time(row.created), row.state === "sent" ? null : stateBadge(row.state)],
         h("p", { class: "plain" }, row.prompt),
-        [row.error ? h("p", { class: "error-text" }, row.error) : null,
-         failed && !row.event ? button("Send again", () => send(row.prompt, row.id), { class: "small" }) : null]);
+        [row.error ? h("p", { class: "error-text" }, diagnostic(row.error)) : null,
+         failed && !row.event ? button(t("Send again"), () => send(row.prompt, row.id), { class: "small" }) : null]);
     }
     if (kind === "run") {
       const active = row.state === "claimed" || row.state === "queued";
       const review = row.kind === "review";
       const handoff = row.kind === "handoff";
       const content = row.answer ? markdown(row.answer)
-        : h("p", { class: "plain muted" }, row.summary ? inline(row.summary) : row.error || (row.state === "claimed" ? "Working on it." : "Waiting for a worker."));
+        : h("p", { class: "plain muted" }, row.summary ? inline(row.summary) : diagnostic(row.error) || (row.state === "claimed" ? t("Working on it.") : t("Waiting for a worker.")));
       return knot(active ? "active" : row.state === "failed" ? "failed" : review ? "review" : handoff ? "handoff" : "run",
-        [h("strong", {}, `${agentName(row.agent)} ${review ? "review" : handoff ? "sub-task" : "run"} ${row.id}`), time(row.created_at), stateBadge(row.state)],
+        [h("strong", {}, `${agentName(row.agent)} ${t(review ? "review" : handoff ? "sub-task" : "run")} ${row.id}`), time(row.created_at), stateBadge(row.state)],
         content,
-        [commandsBlock(row.commands), active ? button("Stop run", () => perform("/api/stop", { run: row.id }), { class: "small" }) : null]);
+        [commandsBlock(row.commands), active ? button(t("Stop run"), () => perform("/api/stop", { run: row.id }), { class: "small" }) : null]);
     }
     return knot(row.state === "open" ? "decision" : "decided",
-      [h("strong", {}, "Decision"), time(row.created_at), stateBadge(row.state)], decision(row));
+      [h("strong", {}, t("Decision")), time(row.created_at), stateBadge(row.state)], decision(row));
   }));
   area.scrollTop = atEnd ? area.scrollHeight : scroll;
 }
 
 /** Where a decision comes from: its session, which opens on click, or the repository a PR review belongs to. */
 function origin(card) {
-  if (card.rule?.startsWith("github-review:")) return `PR review, ${card.rule.slice("github-review:".length)}`;
+  if (card.rule?.startsWith("github-review:")) return t("PR review, {0}", card.rule.slice("github-review:".length));
   const owner = app.model.sessions.find((item) => item.id === card.lane);
   if (!owner || owner.id === sessionId) return null;
   const name = app.model.projects.find((item) => item.id === owner.project)?.name;
-  return button(`${owner.title}${name ? ", " + name : ""}`, () => openSession(owner.project, owner.id), { class: "link" });
+  return button(`${sessionTitle(owner)}${name ? ", " + name : ""}`, () => openSession(owner.project, owner.id), { class: "link" });
 }
 
 function renderActivity() {
   const hub = app.model.hub;
   const cards = hub.cards || [];
   clear($("decisions"), cards.length ? cards.map((card) => decision(card, origin(card)))
-    : h("p", { class: "meta" }, hub.online ? "Nothing needs your answer." : "Start the hub to see decisions."));
+    : h("p", { class: "meta" }, hub.online ? t("Nothing needs your answer.") : t("Start the hub to see decisions.")));
   const lines = (hub.lines || []).filter((line) => line.id !== "workspace-scheduler" && line.next);
   $("automations-section").hidden = !lines.length;
   clear($("automations"), lines.length ? h("ul", { class: "line-list" }, lines.map((line) => h("li", {},
-    h("span", {}, line.name || line.id), h("small", {}, line.paused ? "Paused" : due(line.next)))))
+    h("span", {}, line.name || line.id), h("small", {}, line.paused ? t("Paused") : due(line.next)))))
     : null);
 }
 
@@ -212,9 +218,9 @@ function controls() {
   $("add-project").disabled = app.busy;
   $("prompt").disabled = !sessionId;
   $("send").disabled = app.busy || !sessionId || !online || !$("prompt").value.trim();
-  $("composer-hint").textContent = !sessionId ? "Choose a project and start a session."
-    : !online ? "Start the hub to send messages."
-    : app.busy ? "Sending." : `Ctrl+Enter sends. ${agentName(session()?.agent)} keeps working if you close this page.`;
+  $("composer-hint").textContent = !sessionId ? t("Choose a project and start a session.")
+    : !online ? t("Start the hub to send messages.")
+    : app.busy ? t("Sending.") : t("Ctrl+Enter sends. {0} keeps working if you close this page.", agentName(session()?.agent));
 }
 
 export function render() {
@@ -269,14 +275,14 @@ export function setup() {
     const current = session();
     if (!current) return;
     perform("/api/sessions/review", { session: current.id, enabled: !current.cross_review }, (result) =>
-      notify(result.cross_review ? "Cross-review is on. The latest finished answer goes to the reviewer within a minute." : "Cross-review is off."));
+      notify(result.cross_review ? t("Cross-review is on. The latest finished answer goes to the reviewer within a minute.") : t("Cross-review is off.")));
   });
   $("project-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const data = { path: $("folder").value, name: $("project-name").value, github_repo: $("expected-repo").value || null };
     $("project-dialog").close();
     perform("/api/projects", data, (result) => {
-      notify(`Added ${result.name}.`);
+      notify(t("Added {0}.", result.name));
       openSession(result.id, null);
     });
   });

@@ -1,6 +1,7 @@
 // A small, safe Markdown subset for Codex answers. Links allow only http, https and mailto.
 "use strict";
 
+import { t } from "./language.js";
 import { h } from "./dom.js";
 
 const LIST_RE = /^( *)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
@@ -210,13 +211,13 @@ function renderInline(text) {
 
 function codeBlock(code, lang) {
   const copy = h("button", { type: "button", class: "quiet small", onclick: async () => {
-    try { await navigator.clipboard.writeText(code); copy.textContent = "Copied"; }
-    catch { copy.textContent = "Copy failed"; }
-    setTimeout(() => { copy.textContent = "Copy"; }, 1500);
-  } }, "Copy");
+    try { await navigator.clipboard.writeText(code); copy.textContent = t("Copied"); }
+    catch { copy.textContent = t("Copy failed"); }
+    setTimeout(() => { copy.textContent = t("Copy"); }, 1500);
+  } }, t("Copy"));
   return h("div", { class: "codeblock" },
-    h("div", { class: "codeblock-bar" }, h("span", {}, lang || "code"), copy),
-    h("pre", { tabindex: "0", "aria-label": `${lang || "Code"} block` }, h("code", {}, code)));
+    h("div", { class: "codeblock-bar" }, h("span", {}, lang || t("code")), copy),
+    h("pre", { tabindex: "0", "aria-label": lang ? t("{0} block", lang) : t("Code block") }, h("code", {}, code)));
 }
 
 export function markdown(source) {

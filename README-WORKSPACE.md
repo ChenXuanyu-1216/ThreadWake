@@ -1,5 +1,9 @@
 # The Threadwake app
 
+The sidebar checks Codex and Claude Code independently, even when the hub is stopped. If a CLI is missing, open its installation guide and restart Threadwake after installation. To sign in, run `codex login` or `claude auth login` in a terminal. With the page open, allow about a minute for the status to refresh. Ready means the local CLI reports a login. It does not verify quota or remote access.
+
+Choose **Language** in the sidebar to switch between **English**, **简体中文** and **Follow system language**. The default follows your browser’s preferred language, using Simplified Chinese for Chinese locales and English otherwise. The browser remembers the choice for this local address and port. Changing languages keeps your draft and leaves prompts, agent replies and project data in their original language.
+
 One browser app for your Threadwake installation: **Sessions**, **Tasks**, **PR reviews**, **Run history** and **GitHub**. The Agent Autoloop hub remains responsible for running Codex and Claude Code, scheduling background work and resuming sessions after decisions.
 
 ## Open the app

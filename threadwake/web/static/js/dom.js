@@ -1,6 +1,8 @@
 // DOM helpers. Every piece of stored or remote text goes through textContent, never innerHTML.
 "use strict";
 
+import { t } from "./language.js";
+
 export const $ = (id) => document.getElementById(id);
 
 export function h(tag, attrs, ...children) {
@@ -46,9 +48,15 @@ export function parseTime(value) {
 }
 
 // Dates follow the page's language, not the browser's: an English page says "5 minutes ago" everywhere.
-const LANG = document.documentElement.lang || "en";
-const relative = new Intl.RelativeTimeFormat(LANG, { numeric: "auto" });
-const absolute = new Intl.DateTimeFormat(LANG, { dateStyle: "medium", timeStyle: "short" });
+const formats = new Map();
+function dates() {
+  const lang = document.documentElement.lang;
+  if (!formats.has(lang)) formats.set(lang, {
+    relative: new Intl.RelativeTimeFormat(lang, { numeric: "auto" }),
+    absolute: new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" }),
+  });
+  return formats.get(lang);
+}
 
 export function ago(value) {
   const date = parseTime(value);
@@ -57,25 +65,25 @@ export function ago(value) {
   const steps = [[60, "second"], [3600, "minute"], [86400, "hour"], [604800, "day"], [3024000, "week"]];
   let unit = 1;
   for (const [limit, name] of steps) {
-    if (Math.abs(seconds) < limit) return relative.format(Math.round(seconds / unit), name);
+    if (Math.abs(seconds) < limit) return dates().relative.format(Math.round(seconds / unit), name);
     unit = limit;
   }
-  return absolute.format(date);
+  return dates().absolute.format(date);
 }
 
 export function time(value, cls) {
   const date = parseTime(value);
   if (!date) return h("span", { class: cls }, value || "");
-  return h("time", { datetime: date.toISOString(), title: absolute.format(date), class: cls }, ago(value));
+  return h("time", { datetime: date.toISOString(), title: dates().absolute.format(date), class: cls }, ago(value));
 }
 
 /**
  * When a schedule runs next: "Next in 5 minutes", or "Due now" once that moment has passed and the hub has not
  * run it yet (it runs at its next tick, or when the hub starts again), never "Next 5 minutes ago".
  */
-export function due(value, prefix = "Next ", overdue = "Due now") {
+export function due(value, prefix = t("Next "), overdue = t("Due now")) {
   const date = parseTime(value);
-  if (date && date.getTime() <= Date.now()) return h("span", { title: absolute.format(date) }, overdue);
+  if (date && date.getTime() <= Date.now()) return h("span", { title: dates().absolute.format(date) }, overdue);
   return [prefix, time(value)];
 }
 
@@ -92,7 +100,7 @@ export function shortPath(path, max = 36) {
 export function stateBadge(state) {
   const labels = { claimed: "running", queued: "queued", done: "done", failed: "failed", open: "waiting",
                    completed: "completed", running: "running", unknown: "unknown", cancelled: "stopped" };
-  return h("span", { class: `badge badge-${state || "unknown"}` }, labels[state] || state || "unknown");
+  return h("span", { class: `badge badge-${state || "unknown"}` }, t(labels[state] || state || "unknown"));
 }
 
 export function safeGithubUrl(raw) {
@@ -105,5 +113,6 @@ export function safeGithubUrl(raw) {
 }
 
 export function plural(count, word, many = word + "s") {
+  if (document.documentElement.lang === "zh-CN") return t("{0} " + many, count);
   return `${count} ${count === 1 ? word : many}`;
 }

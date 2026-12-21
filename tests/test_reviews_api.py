@@ -96,6 +96,20 @@ class ReviewRouteTests(unittest.TestCase):
         except urllib.error.HTTPError as error:
             return error.code, json.loads(error.read())
 
+    def test_engine_language_is_per_request_and_defaults_to_english(self):
+        original = "Codex 没有完成并留下实际结果"
+        state = {**STATE, "runs": [{"summary": original}], "lines": [{"id": "timer", "every": "*/15 * * * *"}]}
+        headers = {"X-Threadwake-Token": self.server.token, "X-Threadwake-Language": "zh-CN"}
+        request = urllib.request.Request(self.server.origin + "/api/overview", headers=headers)
+        with patch("threadwake.hub.client.hub_call", return_value=state):
+            with urllib.request.urlopen(request, timeout=5) as response:
+                hub = json.load(response)["hub"]
+            self.assertEqual(hub["runs"][0]["summary"], original)
+            self.assertEqual(hub["lines"][0]["every"], "每 15 分钟")
+            _, body = self.call("/api/overview")
+            self.assertEqual(body["hub"]["runs"][0]["summary"], "Codex didn't finish or leave a result")
+            self.assertEqual(body["hub"]["lines"][0]["every"], "Every 15 minutes")
+
     def test_overview_reports_an_offline_hub_without_failing(self):
         code, body = self.call("/api/overview")
         self.assertEqual(code, 200)
