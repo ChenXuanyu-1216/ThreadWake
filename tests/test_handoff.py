@@ -32,7 +32,7 @@ PROJECT = {"id": "p1", "path": "D:/code/p1"}
 HUB_SCHEMA = """
     CREATE TABLE runs (id INTEGER PRIMARY KEY, rule TEXT, lane TEXT, state TEXT, summary TEXT, error TEXT,
                        created_at TEXT, finished_at TEXT, session TEXT, usage TEXT);
-    CREATE TABLE cards (id INTEGER PRIMARY KEY, rule TEXT, lane TEXT, kind TEXT, title TEXT, text TEXT,
+    CREATE TABLE cards (id INTEGER PRIMARY KEY, key TEXT, rule TEXT, lane TEXT, kind TEXT, title TEXT, text TEXT,
                         options TEXT, recommend INTEGER, state TEXT, choice INTEGER, result TEXT, created_at TEXT);
     CREATE TABLE events (id INTEGER PRIMARY KEY, source TEXT, key TEXT, routed TEXT, paused TEXT);
 """

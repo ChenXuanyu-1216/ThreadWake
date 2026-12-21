@@ -4,6 +4,7 @@ import shutil
 import subprocess
 
 from ..paths import ENTRY, ROOT, profile, python_program
+from .messages import translate
 
 
 ENGINE = ROOT / "vendor" / "agent-autoloop" / "bin" / "agent-autoloop.ts"
@@ -38,7 +39,7 @@ def check(path):
     result = subprocess.run(command, env=env, capture_output=True, encoding="utf-8", errors="replace",
                             stdin=subprocess.DEVNULL, timeout=120, creationflags=NO_WINDOW)
     if result.returncode:
-        raise ValueError(result.stderr.strip() or result.stdout.strip() or "The rules check failed.")
+        raise ValueError(translate(result.stderr.strip() or result.stdout.strip()) or "The rules check failed.")
     return result.stdout.strip()
 
 
@@ -50,5 +51,5 @@ def run_loop(*args):
         env=dict(os.environ, PYTHONIOENCODING="utf-8"), timeout=120, creationflags=NO_WINDOW,
     )
     if result.returncode:
-        raise ValueError(result.stderr.strip() or result.stdout.strip() or "The loop command failed.")
+        raise ValueError(translate(result.stderr.strip() or result.stdout.strip()) or "The loop command failed.")
     return result.stdout.strip()

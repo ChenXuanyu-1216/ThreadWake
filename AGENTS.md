@@ -13,7 +13,7 @@ threadwake/web        loopback HTTP server, API routes, static ES-module fronten
 threadwake/workspace  projects/sessions/schedules store, dispatch, scheduler agent
 threadwake/github     public PR poller, review workflow registration, gh account
 threadwake/ledger     direct Codex runs (read/write) and read-only history queries
-threadwake/hub        engine launcher, hub HTTP client, rules.json edits + migrations
+threadwake/hub        engine launcher, hub HTTP client, rules.json edits + migrations, English for engine messages
 threadwake/paths.py   filesystem locations and environment variables
 vendor/agent-autoloop third-party engine (MIT). Do not edit.
 tests/                Python unittest suites + Node round-trip tests against the real kernel + a Node test of the frontend helpers
@@ -27,7 +27,7 @@ Compatibility shims: `threadwake.py`, `runledger.py`, `autoloop/github_poll.py`,
 2. **Loopback only.** Servers bind 127.0.0.1. Keep the per-launch token, the Host/Origin checks, `Content-Security-Policy` and `nosniff`. Render all stored or remote text as text, never as HTML.
 3. **User data is precious.** `~/.runledger/` (runs.db, autoloop/, the workspace db) and `rules.json` belong to the user. Write `rules.json` only through `threadwake.hub.rules.edit_rules`, which takes the lock, runs the engine check and does an atomic compare-and-swap. Schema changes must be additive and migrate in place.
 4. **No GitHub writes.** The PR workflow never comments, approves, merges, pushes or runs PR code.
-5. **Do not edit `vendor/`.** Upstream provenance is in `vendor/README.md`.
+5. **Do not edit `vendor/`.** Upstream provenance is in `vendor/README.md`. The engine writes its messages in Chinese; `threadwake/hub/messages.py` translates the ones that reach the app. After a vendor update, `tests/test_engine_messages.py` lists any new message that still needs an English template.
 6. Python 3.10 compatible. Windows is the primary platform, but keep POSIX working where it already does.
 
 ## Workflow (Superpowers discipline, applied by hand)

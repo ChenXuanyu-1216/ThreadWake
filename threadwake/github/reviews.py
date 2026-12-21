@@ -3,6 +3,7 @@ from urllib.parse import quote
 
 from ..hub.client import hub_call
 from ..hub.evidence import answers
+from ..hub.messages import translate_run
 from ..paths import profile
 from .poll import repository
 from .workflow import enable, rule_names
@@ -30,7 +31,8 @@ def history(repo, kind, before=None):
         if type(before) is not int or before < 1:
             raise ValueError("Invalid page.")
         path += f"&before={before}"
-    return hub_call(path)
+    page = hub_call(path)
+    return {**page, "runs": [translate_run(run) for run in page.get("runs", [])]}
 
 
 def poll_now(repo):

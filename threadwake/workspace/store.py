@@ -10,6 +10,7 @@ import uuid
 
 from ..github.account import repo_for
 from ..hub.evidence import read_turns
+from ..hub.messages import is_engine_card, translate, translate_card, translate_run
 from ..paths import profile, workspace_db
 from .dispatch import (check_agent, dispatch, ensure_review_rule, ensure_rule, ensure_scheduler, handoff_rule_name,
                        other_agent, review_rule_name, session_rule)
@@ -286,12 +287,12 @@ class Workspace:
                     if session["handoff"]:
                         rules[handoff_rule_name(project["id"], session["mode"], session["agent"])] = (helper, "handoff")
                     marks = ",".join("?" * len(rules))
-                    runs = [dict(row) for row in db.execute(
+                    runs = [translate_run(row) for row in db.execute(
                         f"""SELECT id,rule,state,summary,error,created_at,finished_at,session,usage
                             FROM runs WHERE rule IN ({marks}) AND lane=? ORDER BY id""", (*rules, session_id))]
-                    cards = [dict(row) for row in db.execute(
-                        f"""SELECT id,kind,title,text,options,recommend,state,choice,result,created_at
-                            FROM cards WHERE rule IN ({marks}) AND lane=? ORDER BY id""", (*rules, session_id))]
+                    cards = [translate_card(card, is_engine_card(card["key"], card)) for card in map(dict, db.execute(
+                        f"""SELECT id,key,kind,title,text,options,recommend,state,choice,result,created_at
+                            FROM cards WHERE rule IN ({marks}) AND lane=? ORDER BY id""", (*rules, session_id)))]
                     for run in runs:
                         run["agent"], run["kind"] = rules[run.pop("rule")]
             except sqlite3.OperationalError:
@@ -314,5 +315,8 @@ class Workspace:
                     db.execute("INSERT OR REPLACE INTO receipts VALUES(?,?,?,?)",
                                (run["id"], session_id, run["answer"], json.dumps(run["commands"])))
         for card in cards:
+            del card["key"]
             card["options"] = json.loads(card["options"] or "[]") if card["kind"] == "ask" else ["Acknowledge"]
+        for message in messages:
+            message["error"] = translate(message.get("error"))  # a hub error saved before it was translated
         return {"session": session, "project": project, "messages": messages, "runs": runs, "cards": cards}
