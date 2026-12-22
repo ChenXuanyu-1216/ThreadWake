@@ -16,6 +16,8 @@ from contextvars import ContextVar
 from functools import lru_cache
 import re
 
+from .titles import UNREADABLE_RECEIPT, card_title
+
 # The bundled engine emits Simplified Chinese. CLI and existing API clients use English.
 native_messages = ContextVar("native_messages", default=False)
 
@@ -502,8 +504,6 @@ def describe_schedule(every):
 # Keys of the cards the engine writes itself. Agents' cards are thread:..., and sources and tasks elsewhere write
 # source:..., elsewhere:... and elsewhere-ask:...: their words are theirs.
 ENGINE_KEYS = ("hops:", "run:", "worker:", "limit:", "timer:", "rules:")
-# The one notice the engine adds to an agent's receipt, so it carries the agent's key.
-UNREADABLE_RECEIPT = re.compile(r"「[^\n]+」的回执读不懂")
 
 
 def is_engine_card(key, card):
@@ -511,17 +511,22 @@ def is_engine_card(key, card):
         return False
     if key.startswith(ENGINE_KEYS):
         return True
+    # The one notice the engine adds to an agent's receipt, so it carries the agent's key.
     return (key.startswith("thread:") and card.get("kind") == "notice"
             and isinstance(card.get("title"), str) and UNREADABLE_RECEIPT.fullmatch(card["title"]) is not None)
 
 
-def translate_card(card, engine):
-    """A copy of a card, its title, text and result in English when the engine wrote it."""
+def translate_card(card, key):
+    """A copy of a card. When its key says the engine wrote it, its title, text and result are in English, and a title
+    that was only a rule's name says what happened, in the request's language."""
     card = dict(card)
-    if engine:
+    if is_engine_card(key, card):
+        title = card_title(key, card.get("title"), native_messages.get())
         for field in ("title", "text", "result"):
             if field in card:
                 card[field] = translate(card[field])
+        if title:
+            card["title"] = title
     return card
 
 
@@ -540,8 +545,8 @@ def translate_state(state, keys):
         state["runs"] = [translate_run(run) if isinstance(run, dict) else run for run in state["runs"]]
     for field in ("cards", "recentCards"):
         if isinstance(state.get(field), list):
-            state[field] = [translate_card(card, is_engine_card(keys.get(card.get("id")), card))
-                            if isinstance(card, dict) else card for card in state[field]]
+            state[field] = [translate_card(card, keys.get(card.get("id"))) if isinstance(card, dict) else card
+                            for card in state[field]]
     if isinstance(state.get("lines"), list):
         state["lines"] = [{**line, "every": describe_schedule(line["every"])}
                           if isinstance(line, dict) and "every" in line else line for line in state["lines"]]

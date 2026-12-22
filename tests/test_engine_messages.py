@@ -15,7 +15,7 @@ import unittest
 from unittest.mock import patch
 
 from threadwake.hub import client, engine
-from threadwake.hub.messages import describe_schedule, is_engine_card, translate, translate_card
+from threadwake.hub.messages import describe_schedule, is_engine_card, native_messages, translate, translate_card
 from threadwake.workspace.dispatch import session_rule
 from threadwake.workspace.store import Workspace
 
@@ -235,9 +235,23 @@ class TranslationTests(unittest.TestCase):
     def test_only_the_engines_own_cards_are_translated(self):
         engine_card = {"id": 1, "kind": "notice", "title": "Agent 用量到上限", "text": "已停止", "result": "改好了"}
         agent_card = {"id": 2, "kind": "ask", "title": "已停止", "text": "要不要重试？", "result": "已停止"}
-        self.assertEqual(translate_card(engine_card, engine=True),
+        self.assertEqual(translate_card(engine_card, "limit:2026-12-21T10:00:00.000Z"),
                          {**engine_card, "title": "Agent usage limit reached", "text": "Stopped", "result": "Fixed"})
-        self.assertEqual(translate_card(agent_card, engine=False), agent_card)
+        self.assertEqual(translate_card(agent_card, "thread:r:l:abc"), agent_card)
+        self.assertEqual(translate_card(engine_card, None), engine_card)
+
+    def test_a_card_named_after_a_rule_gets_a_readable_title_in_the_requests_language(self):
+        card = {"id": 1, "kind": "notice", "title": "workspace:p:edit", "text": "已停止"}
+        self.assertEqual(translate_card(card, "run:3:stopped"),
+                         {**card, "title": "Codex run 3 failed and won't retry", "text": "Stopped"})
+        asked = {**card, "kind": "ask"}
+        self.assertEqual(translate_card(asked, "thread:r:l:abc"), asked, "an agent's card keeps its own title")
+        token = native_messages.set(True)
+        try:
+            self.assertEqual(translate_card(card, "run:3:stopped"),
+                             {**card, "title": "Codex 运行 3 失败，不再重试"})
+        finally:
+            native_messages.reset(token)
 
     def test_which_cards_the_engine_wrote(self):
         for key in ["hops:local:1", "run:3:failing", "worker:pc:offline:never", "limit:2026-12-21T10:00:00.000Z",
@@ -304,10 +318,11 @@ class BoundaryTests(unittest.TestCase):
 
     def test_hub_state(self):
         self.hub_db(cards=[(1, "limit:2026-12-21T10:00:00Z", None, None, "notice", "x", "x"),
-                           (2, "thread:workspace:p:edit:s1:abc", None, None, "ask", "x", "x")])
+                           (2, "thread:workspace:p:edit:s1:abc", None, None, "ask", "x", "x"),
+                           (3, "run:5:unknown", None, None, "notice", "x", "x")])
         state = {"cards": [{"id": 1, "kind": "notice", "title": "Agent 用量到上限", "text": "已停止", "options": ["已处理"]},
                            {"id": 2, "kind": "ask", "title": "已停止", "text": "要不要重试？", "options": ["是", "否"]}],
-                 "recentCards": [],
+                 "recentCards": [{"id": 3, "kind": "notice", "title": "workspace:p:claude:read", "text": "x"}],
                  "lines": [{"id": "r", "every": "每天 09:00"}, {"id": "p", "every": "*/30 * * * *"}],
                  "runs": [{"id": 5, "summary": "已停止", "error": "Codex 没有完成并留下实际结果"},
                           {"id": 6, "summary": "我修好了", "error": None}],
@@ -316,6 +331,7 @@ class BoundaryTests(unittest.TestCase):
             result = client.hub_state()
         self.assertEqual([c["title"] for c in result["cards"]], ["Agent usage limit reached", "已停止"])
         self.assertEqual(result["cards"][1]["options"], ["是", "否"])
+        self.assertEqual(result["recentCards"][0]["title"], "Claude Code run 5 stopped responding")
         self.assertEqual([line["every"] for line in result["lines"]], ["Every day at 09:00", "Every 30 minutes"])
         self.assertEqual([(r["summary"], r["error"]) for r in result["runs"]],
                          [("Stopped", "Codex didn't finish or leave a result"), ("我修好了", None)])
@@ -332,14 +348,14 @@ class BoundaryTests(unittest.TestCase):
         project = work.add_project(str(self.hub.parent), "Project")
         session = work.add_session(project["id"], "edit")
         rule = session_rule(session)
-        self.hub_db(cards=[(1, "run:3:failing", rule, session["id"], "notice", "已停止",
+        self.hub_db(cards=[(1, "run:3:failing", rule, session["id"], "notice", rule,
                             "连续 3 次自动处理没跑完（卡在：Codex 没跑完这一轮），12:00 会自动再试。"),
                            (2, f"thread:{rule}:{session['id']}:abc", rule, session["id"], "ask", "已停止", "要不要重试？")],
                     runs=[(3, rule, session["id"], "failed", "", "超过 30 分钟还没结束，已停止")])
         detail = work.detail(session["id"])
         self.assertEqual(detail["runs"][0]["error"], "Still running after 30 minutes, so it was stopped")
         self.assertEqual([(c["title"], c["text"]) for c in detail["cards"]], [
-            ("Stopped", "Automatic handling didn't finish 3 times in a row (stuck on: Codex didn't finish this run). "
+            ("Codex run 3 keeps failing", "Automatic handling didn't finish 3 times in a row (stuck on: Codex didn't finish this run). "
                         "It tries again at 12:00."),
             ("已停止", "要不要重试？")])
 

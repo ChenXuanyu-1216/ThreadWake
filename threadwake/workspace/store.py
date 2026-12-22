@@ -11,7 +11,7 @@ import uuid
 from ..github.account import repo_for
 from ..hub.client import hub_database
 from ..hub.evidence import read_turns
-from ..hub.messages import is_engine_card, translate, translate_card, translate_run
+from ..hub.messages import translate, translate_card, translate_run
 from ..paths import profile, workspace_db
 from .dispatch import (check_agent, dispatch, ensure_review_rule, ensure_rule, ensure_scheduler, handoff_rule_name,
                        other_agent, review_rule_name, session_rule)
@@ -294,7 +294,7 @@ class Workspace:
                     runs = [translate_run(row) for row in db.execute(
                         f"""SELECT id,rule,state,summary,error,created_at,finished_at,session,usage
                             FROM runs WHERE rule IN ({marks}) AND lane=? ORDER BY id""", (*rules, session_id))]
-                    cards = [translate_card(card, is_engine_card(card["key"], card)) for card in map(dict, db.execute(
+                    cards = [translate_card(card, card["key"]) for card in map(dict, db.execute(
                         f"""SELECT id,key,kind,title,text,options,recommend,state,choice,result,created_at
                             FROM cards WHERE rule IN ({marks}) AND lane=? ORDER BY id""", (*rules, session_id)))]
                     for run in runs:

@@ -13,7 +13,7 @@ threadwake/web        loopback HTTP server, API routes, static ES-module fronten
 threadwake/workspace  projects/sessions/schedules store, dispatch, scheduler agent
 threadwake/github     public PR poller, review workflow registration, gh account
 threadwake/ledger     direct Codex runs (read/write) and read-only history queries
-threadwake/hub        engine launcher, hub HTTP client, rules.json edits + migrations, English for engine messages
+threadwake/hub        engine launcher, hub HTTP client, rules.json edits + migrations, English for engine messages, readable card titles
 threadwake/paths.py   filesystem locations and environment variables
 vendor/agent-autoloop third-party engine (MIT). Do not edit.
 tests/                Python unittest suites + Node round-trip tests against the real kernel + a Node test of the frontend helpers
