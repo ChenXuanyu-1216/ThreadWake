@@ -2,9 +2,12 @@
 
 Versions follow `major.minor.patch`. The version you have is in `threadwake/__init__.py`.
 
-## Not released yet
+## 2.1.1 (2026-12-22)
 
-- Threadwake is available under the MIT License.
+The app works exactly as in 2.1.0. This version adds what was missing from its download:
+
+- The MIT License.
+- A new README, with pictures of the app, a short introduction in Chinese, how to get Threadwake, and what to know before you rely on it.
 
 ## 2.1.0 (2026-12-22)
 
