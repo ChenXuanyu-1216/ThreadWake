@@ -18,8 +18,11 @@ export const app = {
 
 export const AGENTS = { codex: "Codex", claude: "Claude Code" };
 export const agentName = (agent) => AGENTS[agent] || AGENTS.codex;
-/** Claude Code's availability from the last overview: checking, missing, signed_out or ready. */
+/** Claude Code's availability from the last overview: checking, missing, signed_out, unavailable or ready. */
 export const claudeStatus = () => app.model.agents?.claude || { state: "checking", message: "Checking Claude Code." };
+
+/** The hub's own schedules, without the scheduler that delivers Threadwake's tasks. */
+export const hubSchedules = () => (app.model.hub.lines || []).filter((line) => line.next && line.id !== "workspace-scheduler");
 
 export class ApiError extends Error {
   constructor(message, status, code) {

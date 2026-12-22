@@ -4,7 +4,7 @@
 import { t, diagnostic, pollSummary } from "../language.js";
 
 import { $, button, clear, due, empty, h, stateBadge } from "../dom.js";
-import { agentName, app, claudeStatus, perform } from "../state.js";
+import { agentName, app, claudeStatus, hubSchedules, perform } from "../state.js";
 import { openProjectDialog, openSession, project } from "./sessions.js";
 
 const REPEATS = { 0: "Once", 15: "Every 15 minutes", 30: "Every 30 minutes", 60: "Every hour", 1440: "Every day", 10080: "Every week" };
@@ -37,7 +37,7 @@ export function render() {
           live ? action(t("Cancel"), task.id, "cancel") : null)));
   }) : empty(t("No scheduled tasks"), t("Schedule a recurring report, a nightly check or a one-off task for later.")));
 
-  const lines = (hub.lines || []).filter((line) => line.next && line.id !== "workspace-scheduler");
+  const lines = hubSchedules();
   clear($("native-task-list"), lines.length ? lines.map((line) => h("article", { class: "row" },
     h("div", { class: "row-main" },
       h("h3", {}, line.name || line.id),

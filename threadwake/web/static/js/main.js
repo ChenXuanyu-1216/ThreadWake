@@ -64,7 +64,7 @@ function renderShell() {
     if (active) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  for (const [name, node] of Object.entries(PAGES)) $("page-" + name).hidden = name !== app.page || !node;
+  for (const name of Object.keys(PAGES)) $("page-" + name).hidden = name !== app.page;
   // Each count is something that needs you: open decisions, review decisions, and tasks whose delivery failed.
   const cards = hub.cards || [];
   const reviewing = cards.filter((card) => card.rule?.startsWith("github-review:")).length;

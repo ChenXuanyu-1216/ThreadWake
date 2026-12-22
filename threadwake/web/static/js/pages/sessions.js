@@ -6,7 +6,7 @@ import { t, diagnostic } from "../language.js";
 import { decision } from "../decision.js";
 import { $, button, clear, due, empty, h, plural, shortPath, stateBadge, time } from "../dom.js";
 import { inline, markdown } from "../markdown.js";
-import { agentName, api, app, claudeStatus, notify, perform, storage } from "../state.js";
+import { agentName, api, app, claudeStatus, hubSchedules, notify, perform, storage } from "../state.js";
 
 let projectId = storage("tw-project");
 let sessionId = storage("tw-session");
@@ -205,7 +205,7 @@ function renderActivity() {
   const cards = hub.cards || [];
   clear($("decisions"), cards.length ? cards.map((card) => decision(card, origin(card)))
     : h("p", { class: "meta" }, hub.online ? t("Nothing needs your answer.") : t("Start the hub to see decisions.")));
-  const lines = (hub.lines || []).filter((line) => line.id !== "workspace-scheduler" && line.next);
+  const lines = hubSchedules();
   $("automations-section").hidden = !lines.length;
   clear($("automations"), lines.length ? h("ul", { class: "line-list" }, lines.map((line) => h("li", {},
     h("span", {}, line.name || line.id), h("small", {}, line.paused ? t("Paused") : due(line.next)))))

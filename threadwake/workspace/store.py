@@ -9,6 +9,7 @@ import threading
 import uuid
 
 from ..github.account import repo_for
+from ..hub.client import hub_database
 from ..hub.evidence import read_turns
 from ..hub.messages import is_engine_card, translate, translate_card, translate_run
 from ..paths import profile, workspace_db
@@ -16,15 +17,23 @@ from .dispatch import (check_agent, dispatch, ensure_review_rule, ensure_rule, e
                        other_agent, review_rule_name, session_rule)
 
 
+def stamp(moment):
+    """A UTC time as the workspace database stores it, so stored times sort as text."""
+    return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 def now():
-    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return stamp(datetime.now(timezone.utc))
 
 
 def lane_rules(session):
-    """The hub rules that act on a session's lane: its own, the other agent's reviews, and its sub-tasks."""
-    rules = [session_rule(session), review_rule_name(session["project"], other_agent(session["agent"]))]
+    """The hub rules that act on a session's lane, each with the agent it runs and the kind of run: the session's own,
+    the other agent's reviews, and its sub-tasks."""
+    helper = other_agent(session["agent"])
+    rules = {session_rule(session): (session["agent"], "run"),
+             review_rule_name(session["project"], helper): (helper, "review")}
     if session["handoff"]:
-        rules.append(handoff_rule_name(session["project"], session["mode"], session["agent"]))
+        rules[handoff_rule_name(session["project"], session["mode"], session["agent"])] = (helper, "handoff")
     return rules
 
 
@@ -180,7 +189,7 @@ class Workspace:
         if not hub_path.is_file():
             return {"open": set(), "active": set(), "latest": {}}
         try:
-            with closing(sqlite3.connect(hub_path.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
+            with closing(hub_database(hub_path)) as db:
                 return {
                     "open": set(db.execute("SELECT DISTINCT rule,lane FROM cards WHERE state='open'")),
                     # The engine counts a run whose outcome it lost ('unknown') as active too.
@@ -206,7 +215,7 @@ class Workspace:
         start = datetime.fromisoformat(data["start"].replace("Z", "+00:00"))
         if start.tzinfo is None:
             raise ValueError("The start time must include a timezone.")
-        start = start.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        start = stamp(start.astimezone(timezone.utc))
         with closing(self.connect()) as db:
             project = self.find(db, "projects", data["project"])
         ensure_rule(project, mode, agent)
@@ -278,14 +287,9 @@ class Workspace:
         hub_path = profile() / "hub.db"
         if hub_path.is_file():
             try:
-                with closing(sqlite3.connect(hub_path.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
+                with closing(hub_database(hub_path)) as db:
                     db.row_factory = sqlite3.Row
-                    # The session's own rule, and the other agent's reviews and sub-tasks for it on the same lane.
-                    helper = other_agent(session["agent"])
-                    rules = {session_rule(session): (session["agent"], "run"),
-                             review_rule_name(project["id"], helper): (helper, "review")}
-                    if session["handoff"]:
-                        rules[handoff_rule_name(project["id"], session["mode"], session["agent"])] = (helper, "handoff")
+                    rules = lane_rules(session)
                     marks = ",".join("?" * len(rules))
                     runs = [translate_run(row) for row in db.execute(
                         f"""SELECT id,rule,state,summary,error,created_at,finished_at,session,usage

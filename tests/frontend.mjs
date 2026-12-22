@@ -168,6 +168,15 @@ check("a notice card offers Mark handled", () => {
   assert.deepEqual(buttons.map((b) => b.textContent), ["Mark handled"]);
 });
 
+const { app, hubSchedules } = await import(pathToFileURL(join(JS, "state.js")));
+check("the hub's schedules leave out rules without a next run and Threadwake's own scheduler", () => {
+  assert.deepEqual(hubSchedules(), [], "a stopped hub has no lines");
+  app.model.hub = { online: true, lines: [
+    { id: "workspace-scheduler", next: "2026-12-21T12:00:00Z" }, { id: "on-event" }, { id: "nightly", next: "2026-12-22T02:00:00Z" }] };
+  assert.deepEqual(hubSchedules().map((line) => line.id), ["nightly"]);
+  app.model.hub = { online: false };
+});
+
 const { resolveLanguage, t } = await import(pathToFileURL(join(JS, "language.js")));
 check("system language and explicit overrides", () => {
   assert.equal(resolveLanguage("system", "zh-Hans-CN"), "zh-CN");

@@ -1,4 +1,4 @@
-"""Authenticated HTTP calls to the local hub, restricted to loopback."""
+"""The local hub: authenticated HTTP calls, restricted to loopback, and read-only access to its database."""
 from contextlib import closing
 import http.client
 import json
@@ -38,6 +38,11 @@ def hub_call(path, body=None, source=False):
         connection.close()
 
 
+def hub_database(path, timeout=3):
+    """Open the hub's database read-only: only the engine writes it."""
+    return sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=timeout)
+
+
 def hub_state():
     """The hub's state view, in English where the engine wrote it, or None when it is offline."""
     try:
@@ -56,7 +61,7 @@ def card_keys(ids):
     if not ids or not hub_path.is_file():
         return {}
     try:
-        with closing(sqlite3.connect(hub_path.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
+        with closing(hub_database(hub_path)) as db:
             marks = ",".join("?" * len(ids))
             return dict(db.execute(f"SELECT id,key FROM cards WHERE id IN ({marks})", ids))
     except sqlite3.DatabaseError:
