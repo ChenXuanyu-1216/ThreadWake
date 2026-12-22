@@ -1,8 +1,10 @@
 import json
 import io
 import os
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -55,6 +57,30 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertEqual([row["state"] for row in detail["messages"]], ["failed"])
                 self.assertIn("paused", detail["messages"][0]["error"])
                 self.assertEqual(detail["runs"], [])
+
+    def test_a_database_from_a_later_version_still_works(self):
+        # A later version may add columns. Going back to this one must not stop new sessions, tasks or messages.
+        with tempfile.TemporaryDirectory() as directory:
+            store = Workspace(Path(directory) / "workspace.db")
+            with closing(store.connect()) as db, db:
+                tables = [row["name"] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+                for table in tables:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN from_a_later_version TEXT")
+            self.assertIn("messages", tables)
+            project = store.add_project(directory, "Project")
+            session = store.add_session(project["id"], "read")
+            with patch("threadwake.workspace.store.ensure_rule"), patch("threadwake.workspace.store.ensure_scheduler"), \
+                    patch("threadwake.workspace.store.dispatch", return_value=5):
+                store.schedule({"project": project["id"], "title": "Report", "prompt": "Summarize", "mode": "read",
+                                "start": "2030-01-01T08:00:00Z", "interval": 0})
+                self.assertEqual(store.send(session["id"], "a" * 32, "Hello")["state"], "sent")
+            self.assertEqual(len(store.overview()["sessions"]), 2)
+
+    def test_every_insert_names_its_columns(self):
+        root = Path(__file__).resolve().parents[1] / "threadwake"
+        unnamed = [f"{path.name}: {match[0]}" for path in root.rglob("*.py")
+                   for match in re.finditer(r"INSERT\s+(?:OR\s+\w+\s+)?INTO\s+\w+\s+VALUES", path.read_text(encoding="utf-8"))]
+        self.assertEqual(unnamed, [], "an insert without column names breaks once a later version adds a column")
 
     def test_github_lists_repositories_as_the_active_account(self):
         from threadwake.github.account import account

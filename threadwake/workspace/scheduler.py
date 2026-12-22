@@ -95,7 +95,8 @@ def reviews(db, facts, hub, created):
             continue
         if facts.execute("SELECT 1 FROM cards WHERE rule=? AND lane=? AND state='open'", (rule, session["id"])).fetchone():
             continue
-        db.execute("INSERT OR IGNORE INTO cross_reviews VALUES(?,?,'pending',?)", (latest[0], session["id"], created))
+        db.execute("INSERT OR IGNORE INTO cross_reviews(run,session,state,created) VALUES(?,?,'pending',?)",
+                   (latest[0], session["id"], created))
     events = []
     for row in db.execute("""SELECT cross_reviews.run,sessions.* FROM cross_reviews
                              JOIN sessions ON sessions.id=cross_reviews.session WHERE cross_reviews.state='pending'
@@ -140,9 +141,9 @@ def collect(work, hub, instant=None):
             due = db.execute("SELECT * FROM schedules WHERE state='active' AND next_at<=? ORDER BY next_at, rowid LIMIT 100", (current,)).fetchall()
             for task in due:
                 key = hashlib.sha256((task["id"] + ":" + task["next_at"]).encode()).hexdigest()[:32]
-                db.execute("INSERT OR IGNORE INTO messages VALUES(?,?,?,?,'pending',NULL,NULL)",
+                db.execute("INSERT OR IGNORE INTO messages(id,session,prompt,created,state) VALUES(?,?,?,?,'pending')",
                            (key, task["session"], task["prompt"], current))
-                db.execute("INSERT OR IGNORE INTO schedule_outbox VALUES(?,?)", (key, task["id"]))
+                db.execute("INSERT OR IGNORE INTO schedule_outbox(message,schedule) VALUES(?,?)", (key, task["id"]))
                 if task["interval_minutes"]:
                     slot = datetime.fromisoformat(task["next_at"].replace("Z", "+00:00"))
                     step = timedelta(minutes=task["interval_minutes"])

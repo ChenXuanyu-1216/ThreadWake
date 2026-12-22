@@ -227,7 +227,8 @@ class Workspace:
         with closing(self.connect()) as db, db:
             db.execute("INSERT INTO sessions(id,project,title,mode,created,agent) VALUES(?,?,?,?,?,?)",
                        (session, project["id"], title, mode, now(), agent))
-            db.execute("INSERT INTO schedules VALUES(:id,:session,:title,:prompt,:interval_minutes,:next_at,:state,:created)", task)
+            db.execute("""INSERT INTO schedules(id,session,title,prompt,interval_minutes,next_at,state,created)
+                          VALUES(:id,:session,:title,:prompt,:interval_minutes,:next_at,:state,:created)""", task)
         return task
 
     def schedule_action(self, key, action):
@@ -260,7 +261,7 @@ class Workspace:
                     if row["state"] == "sent":
                         return dict(row)
                 else:
-                    db.execute("INSERT INTO messages VALUES(?,?,?,?,'pending',NULL,NULL)",
+                    db.execute("INSERT INTO messages(id,session,prompt,created,state) VALUES(?,?,?,?,'pending')",
                                (key, session_id, prompt, now()))
                     db.execute("UPDATE sessions SET title=? WHERE id=? AND title='New session'",
                                (" ".join(prompt.split())[:72], session_id))
@@ -317,7 +318,7 @@ class Workspace:
                 run["commands"] = [command for turn in turns for command in turn["commands"]]
                 run["answer"] = next((turn["answer"] for turn in reversed(turns) if turn["answer"]), run["answer"])
                 if run["state"] == "done" and run["answer"]:
-                    db.execute("INSERT OR REPLACE INTO receipts VALUES(?,?,?,?)",
+                    db.execute("INSERT OR REPLACE INTO receipts(run,session,answer,commands) VALUES(?,?,?,?)",
                                (run["id"], session_id, run["answer"], json.dumps(run["commands"])))
         for card in cards:
             del card["key"]
