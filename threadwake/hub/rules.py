@@ -59,6 +59,15 @@ def write_rules(path, original, config):
         draft.unlink(missing_ok=True)
 
 
+def read_rules():
+    """The current rules, or None when the file is missing or can't be read. For display: edits go through edit_rules."""
+    try:
+        config = json.loads((profile() / "rules.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    return config if isinstance(config, dict) else None
+
+
 def edit_rules(mutate, folder=None):
     """Apply mutate(config) -> changed under the lock, and save the result only if it changed."""
     folder = folder or profile()

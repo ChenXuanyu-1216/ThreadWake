@@ -12,6 +12,7 @@ let selected = storage("tw-review-repo");
 let kind = "review";
 let runs = null;        // { key, runs, nextBefore } for the selected repository and kind
 let runsError = "";
+let languageChosen = false;  // the form follows the app's language until the owner picks one
 const chosen = new Map();   // repository -> reviewer just chosen, shown until the hub has reloaded its rules
 const reports = new Map();  // run id -> { answers } | { error } | "loading"
 
@@ -49,6 +50,29 @@ function switchReviewer(repo, next) {
     chosen.set(repo, next);
     notify(t("{0} takes over from the next review.", agentName(next)));
   });
+}
+
+function switchLanguage(repo, next) {
+  perform("/api/reviews/language", { repo, language: next }, () =>
+    notify(next === "zh-CN" ? t("Reviews are in Chinese from the next one.") : t("Reviews are in English from the next one.")));
+}
+
+/** Who reviews this repository and in which language, each with a way to change it. */
+function reviewerLine(repo) {
+  const reviewer = reviewerOf(repo);
+  if (!reviewer) return null;
+  const name = agentName(reviewer);
+  const other = reviewer === "claude" ? "codex" : "claude";
+  const locked = app.busy || !app.model.hub.online;
+  const chinese = repo.language === "zh-CN";
+  const known = chinese || repo.language === "en";
+  return h("p", { class: "meta settings" },
+    h("span", {}, chinese ? t("Reviewed by {0} in Chinese", name) : known ? t("Reviewed by {0} in English", name)
+      : repo.language === "custom" ? t("Reviewed by {0} with your own instructions", name) : t("Reviewed by {0}", name)),
+    agentReady(other) ? button(t("Switch to {0}", agentName(other)), () => switchReviewer(repo.repo, other), { class: "link", disabled: locked })
+      : h("span", {}, t("{0} is not available: {1}", agentName(other), diagnostic(claudeStatus().message))),
+    known ? button(chinese ? t("Review in English") : t("Review in Chinese"), () => switchLanguage(repo.repo, chinese ? "en" : "zh-CN"),
+      { class: "link", disabled: locked }) : null);
 }
 
 function reportBlock(run) {
@@ -96,20 +120,14 @@ function renderMain() {
   const cards = (app.model.hub.cards || []).filter((card) => card.rule === rule);
   const paused = Boolean(repo.poll?.paused);
   const list = runs && runs.key === key() ? runs.runs : null;
-  const reviewer = reviewerOf(repo);
-  const other = reviewer === "claude" ? "codex" : "claude";
   clear(main,
     h("header", { class: "page-head" },
-      h("div", {}, h("h1", { id: "reviews-title" }, repo.repo), h("p", { class: "meta" }, schedule(repo.poll)),
-        reviewer ? h("p", { class: "meta" }, t("Reviewed by {0}", agentName(reviewer)),
-          agentReady(other) ? null : ` (${t("{0} is not available: {1}", agentName(other), diagnostic(claudeStatus().message))})`) : null),
+      h("div", {}, h("h1", { id: "reviews-title" }, repo.repo), h("p", { class: "meta" }, schedule(repo.poll)), reviewerLine(repo)),
       h("div", { class: "actions" },
         button(t("Check now"), () => perform("/api/reviews/poll", { repo: repo.repo }, () => notify(t("Check queued. It appears under Checks."))),
           { class: "primary", disabled: app.busy || paused || !app.model.hub.online }),
         button(paused ? t("Resume checks") : t("Pause checks"), () => perform("/api/automations/action",
           { id: `github-poll:${repo.repo}`, action: paused ? "resume" : "pause" }), { disabled: app.busy || !app.model.hub.online }),
-        reviewer ? button(t("Switch to {0}", agentName(other)), () => switchReviewer(repo.repo, other),
-          { disabled: app.busy || !app.model.hub.online || !agentReady(other) }) : null,
         h("a", { class: "button", href: safeGithubUrl(`https://github.com/${repo.repo}/pulls`), target: "_blank", rel: "noopener noreferrer" }, t("Open PRs")))),
     cards.length ? h("section", { class: "callout" }, h("h2", {}, plural(cards.length, "review decision") + t(" waiting")),
       cards.map((card) => decision(card))) : null,
@@ -127,6 +145,7 @@ function renderMain() {
 export function render() {
   keepSelection();
   offerClaude($("review-agent"));
+  if (!languageChosen) $("review-language").value = document.documentElement.lang;
   clear($("review-repos"), repos().length ? repos().map((item) => h("button", {
     type: "button", class: "pick" + (item.repo === selected ? " selected" : ""), "aria-current": item.repo === selected ? "true" : null,
     onclick: () => choose(item.repo),
@@ -159,15 +178,18 @@ export async function load(before) {
 }
 
 export function setup() {
+  $("review-language").addEventListener("change", () => { languageChosen = true; });
   $("review-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const repo = $("review-repo").value.trim();
-    perform("/api/reviews/enable", { repo, every: Number($("review-every").value), reviewer: $("review-agent").value }, (result) => {
+    perform("/api/reviews/enable", { repo, every: Number($("review-every").value), reviewer: $("review-agent").value,
+      language: $("review-language").value }, (result) => {
       $("review-repo").value = "";
+      languageChosen = false;
       selected = result.repo;
       runs = null;
       notify(result.changed ? t("PR reviews enabled for {0}. The first check runs once the hub reloads its rules.", result.repo)
-        : t("{0} is already being watched. Its schedule and reviewer stay the same.", result.repo));
+        : t("{0} is already being watched. Its settings stay the same.", result.repo));
     });
   });
 }

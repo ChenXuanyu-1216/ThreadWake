@@ -10,6 +10,7 @@ import urllib.error
 import urllib.request
 
 from threadwake.github import reviews
+from threadwake.github.workflow import review_prompt
 from threadwake.web.server import Server
 from threadwake.workspace.store import Workspace
 
@@ -23,6 +24,31 @@ STATE = {"lines": [
 
 
 class ReviewServiceTests(unittest.TestCase):
+    def setUp(self):  # the review language is read from rules.json: never from the owner's real profile
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        env = patch.dict(os.environ, THREADWAKE_LOOP_HOME=tmp.name)
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_each_repository_says_its_review_language(self):
+        def languages(text=None):
+            if text is not None:
+                (self.home / "rules.json").write_text(text, encoding="utf-8")
+            return [r["language"] for r in reviews.repositories(STATE)]
+
+        def rules(prompt):
+            return json.dumps({"rules": [{"name": "github-review:alex/notes", "prompt": prompt}]})
+
+        self.assertEqual(languages(), [None, None], "no rules file yet")
+        self.assertEqual(languages("{ half written"), [None, None])
+        for unfinished in ("[]", '{"rules": null}', '{"rules": [{}]}', '{"rules": ["x"]}',
+                           '{"rules": [{"name": "github-review:alex/notes", "prompt": 5}]}'):
+            self.assertEqual(languages(unfinished), [None, None], "a hand edit in progress must not break the page")
+        for prompt, language in ((review_prompt("en"), "en"), (review_prompt("zh-CN"), "zh-CN"), ("Mine.", "custom")):
+            self.assertEqual(languages(rules(prompt)), [language, None])
+
     def test_repositories_come_from_registered_poll_rules(self):
         repos = reviews.repositories(STATE)
         self.assertEqual([r["repo"] for r in repos], ["alex/notes", "team/app"])
@@ -135,7 +161,7 @@ class ReviewRouteTests(unittest.TestCase):
         self.assertEqual(self.call("/api/reviews/enable", {"repo": "not a repo"})[0], 400)
         self.assertEqual(self.call("/api/nope")[0], 400)
 
-    def test_choosing_and_changing_the_reviewer(self):
+    def test_choosing_and_changing_the_reviewer_and_language(self):
         home = self.base / "hub"
         home.mkdir()
         (home / "rules.json").write_text(json.dumps({
@@ -162,6 +188,24 @@ class ReviewRouteTests(unittest.TestCase):
                          {"repo": "alex/notes"}, {"repo": "not a repo", "reviewer": "codex"}):
                 self.assertEqual(self.call("/api/reviews/reviewer", data)[0], 400, data)
             self.assertEqual(reviewer(), "codex")
+
+            def language():
+                with patch("threadwake.web.api.hub_state", return_value=STATE):
+                    return self.call("/api/overview")[1]["reviews"][0]["language"]
+
+            self.assertEqual(language(), "en")
+            code, body = self.call("/api/reviews/language", {"repo": "Alex/Notes", "language": "zh-CN"})
+            self.assertEqual((code, body), (200, {"repo": "alex/notes", "language": "zh-CN", "changed": True}))
+            self.assertEqual(language(), "zh-CN")
+            for data in ({"repo": "alex/notes", "language": "fr"}, {"repo": "alex/notes", "language": ["en"]},
+                         {"repo": "alex/notes"}, {"repo": "team/app", "language": "en"}):
+                self.assertEqual(self.call("/api/reviews/language", data)[0], 400, data)
+            self.assertEqual(language(), "zh-CN")
+            code, body = self.call("/api/reviews/enable", {"repo": "team/app", "language": "zh-CN"})
+            self.assertEqual((code, body["changed"]), (200, True))
+            with patch("threadwake.web.api.hub_state", return_value=STATE):
+                overview = self.call("/api/overview")[1]
+            self.assertEqual([r["language"] for r in overview["reviews"]], ["zh-CN", "zh-CN"])
 
 
 if __name__ == "__main__":

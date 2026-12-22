@@ -289,6 +289,11 @@ Go back to the Threadwake folder with `Set-Location "D:\我的项目\ThreadWake"
 - [ ] The header says **Reviewed by Codex**, and the earlier runs still say **Claude Code run**.
 - [ ] The answer starts a Codex run that finds the evidence and records the decision.
 
+**H4. A review in Chinese.** Choose **Review in Chinese** on a repository whose open pull request already has an open decision card, and wait for a new commit or a CI change on it.
+
+- [ ] The new report, the card text and the three choices are in Chinese. File names and code are unchanged.
+- [ ] **Key check:** the new card's title still starts with `PR #`, followed by the number and `review:`, and the older card for the same pull request closes.
+
 ### I. Claude Code unavailable (optional, do this last)
 
 This changes only the app process, and does not sign you out. Close the app (**Close app**), then in terminal 2:
@@ -330,4 +335,5 @@ Do not create sessions in this state. Close the app and run `Remove-Item Env:THR
 | H1 Review folder locked | | |
 | H2 PR review by Claude Code | | |
 | H3 Reviewer changed | | |
+| H4 Review in Chinese | | |
 | I Claude Code unavailable | | |
