@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -5,12 +7,44 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from threadwake.paths import ROOT
+from threadwake.hub import rules as hub_rules
 from threadwake.hub.evidence import read_turns
 
 
 class LoopTests(unittest.TestCase):
+    def test_setup_works_from_a_download_without_git(self):
+        # GitHub's ZIP has no .git folder. The hub must still start; only the sample rule that reviews a checkout is left out.
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp).resolve()
+            download, project, bin_dir = base / "download", base / "project", base / "bin"
+            for folder in (download, project, bin_dir):
+                folder.mkdir()
+            shim = bin_dir / ("codex.cmd" if os.name == "nt" else "codex")
+            shim.write_text("@exit /b 0\n" if os.name == "nt" else "#!/bin/sh\nexit 0\n")
+            shim.chmod(0o755)
+            env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+            env.update(THREADWAKE_LOOP_HOME=str(base / "profile"), PATH=str(bin_dir) + os.pathsep + env["PATH"])
+
+            def reviewed():
+                rules = json.loads((base / "profile" / "rules.json").read_text(encoding="utf-8"))["rules"]
+                return [rule["cwd"] for rule in rules if rule["name"] == "project-review"]
+
+            with patch.dict(os.environ, env, clear=True), patch.object(hub_rules, "ROOT", download), \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                with self.assertRaisesRegex(ValueError, "is not a Git repository"):
+                    hub_rules.setup(project, 3399)
+                self.assertFalse((base / "profile" / "rules.json").exists(), "a refused folder changes nothing")
+                self.assertEqual(hub_rules.setup(None, 3399), 0)
+                self.assertEqual(reviewed(), [])
+                self.assertIn("--repo", output.getvalue(), "says how to add the rule")
+                self.assertEqual(hub_rules.setup(None, 3399), 0, "starting again works too")
+                subprocess.run(["git", "init", "--quiet", str(project)], check=True)
+                self.assertEqual(hub_rules.setup(project, 3399), 0)
+                self.assertEqual(reviewed(), [str(project)])
+
     def test_setup_routes_review_and_preserves_customized_rules(self):
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp) / "profile"
@@ -29,11 +63,13 @@ class LoopTests(unittest.TestCase):
                     env=env, cwd=ROOT, encoding="utf-8", errors="replace"
                 )
 
-            cli("setup", "--repo", str(ROOT))
+            project = Path(temp).resolve() / "project"
+            subprocess.run(["git", "init", "--quiet", str(project)], check=True)
+            cli("setup", "--repo", str(project))
             rules_file = home / "rules.json"
             rules = json.loads(rules_file.read_text(encoding="utf-8"))
             review = next(rule for rule in rules["rules"] if rule["name"] == "project-review")
-            self.assertEqual(Path(review["cwd"]), ROOT)
+            self.assertEqual(Path(review["cwd"]), project)
             self.assertEqual(rules["agents"][review["to"]]["access"], "read")
             self.assertIn("threadwake-reader", cli("emit", "project.review", "--dry-run"))
             review["prompt"] = "Customized prompt"

@@ -66,7 +66,7 @@ python threadwake.py loop evidence 1
 
 Use a loop run ID printed by `loop runs`. `why` shows what triggered the turn and what followed. `evidence` reads the commands, exit codes and thread ID from Codex's retained output.
 
-The review rule targets this repository by default. To pick another project at first setup, run `python threadwake.py loop start --repo "D:\code\my-project"`. Add `--port 3362` for a different hub port. To change an existing rule, edit the `rules.json` file printed by setup, run `python threadwake.py loop check`, and wait a few seconds for the hub to reload it. Another local tool can trigger a review with `python threadwake.py loop emit project.review --id <unique-event-id>`. Reuse the same ID when retrying the same event.
+The review rule targets this repository by default. A copy of Threadwake without Git history, such as a ZIP download, starts without the rule. To pick another project at first setup, or to add the rule later, run `python threadwake.py loop start --repo "D:\code\my-project"`. Add `--port 3362` for a different hub port. To change an existing rule, edit the `rules.json` file printed by setup, run `python threadwake.py loop check`, and wait a few seconds for the hub to reload it. Another local tool can trigger a review with `python threadwake.py loop emit project.review --id <unique-event-id>`. Reuse the same ID when retrying the same event.
 
 ### PR reviews
 

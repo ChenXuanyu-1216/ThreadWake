@@ -102,10 +102,22 @@ def seed_review(config, repo):
     return True
 
 
+def is_checkout(folder):
+    return subprocess.run(["git", "-C", folder, "rev-parse", "--show-toplevel"], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL).returncode == 0
+
+
 def setup(repo, port):
-    """Initialize the profile on first use and add the project-review rule. Returns an exit code."""
-    repo = Path(repo).resolve(strict=True)
-    subprocess.run(["git", "-C", repo, "rev-parse", "--show-toplevel"], check=True, stdout=subprocess.DEVNULL)
+    """Initialize the profile on first use and add the project-review rule. Returns an exit code.
+
+    Without a repo the rule reviews this folder. A download without Git history has no working tree to review, so there
+    the rule is left out and the hub works without it."""
+    if repo is None:
+        repo = ROOT if is_checkout(ROOT) else None
+    else:
+        repo = Path(repo).resolve(strict=True)
+        if not is_checkout(repo):
+            raise ValueError(f"{repo} is not a Git repository. Choose a project folder that uses Git.")
     folder = profile()
     with setup_lock(folder):
         if not (folder / "config.json").exists():
@@ -115,13 +127,16 @@ def setup(repo, port):
         path = folder / "rules.json"
         original = path.read_bytes()
         config = json.loads(original.decode("utf-8-sig"))
-        if seed_review(config, repo):
+        if repo and seed_review(config, repo):
             write_rules(path, original, config)
         else:
             code = engine("check", str(path))
             if code:
                 return code
     print(f"Rules: {path}", flush=True)
+    if not any(rule["name"] == "project-review" for rule in config["rules"]):
+        print("This folder has no Git history, so the project-review rule was left out. To review a project of your own, run: "
+              "python threadwake.py loop setup --repo <project folder>", flush=True)
     return 0
 
 

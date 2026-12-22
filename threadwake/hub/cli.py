@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from ..paths import GITHUB_DATA, ROOT, profile
+from ..paths import GITHUB_DATA, profile
 from .engine import engine
 from .evidence import answers, read_turns
 from .rules import migrate, setup
@@ -50,7 +50,7 @@ def github(args):
     if options.action == "runs":
         return engine("runs", review_name)
     if not (profile() / "config.json").exists():
-        code = setup(ROOT, 3361)
+        code = setup(None, 3361)
         if code:
             return code
     _, data = enable(options.repo, options.every, options.data_dir, options.reviewer or "codex",
@@ -73,7 +73,7 @@ def main(argv):
         return github(args)
     if command in ("setup", "start"):
         parser = argparse.ArgumentParser(prog=f"threadwake loop {command}")
-        parser.add_argument("--repo", type=Path, default=ROOT, help="project for the initial review rule")
+        parser.add_argument("--repo", type=Path, help="project for the initial review rule; this folder by default")
         parser.add_argument("--port", type=int, default=3361, help="hub port at first setup")
         options = parser.parse_args(args)
         if not 1 <= options.port <= 65535:
