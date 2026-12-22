@@ -205,3 +205,7 @@ python threadwake.py dashboard --db "$env:TEMP\threadwake-demo.db"
 ## Contributing
 
 Read [AGENTS.md](AGENTS.md) first. Every commit passes the GitNexus screening gate, which re-indexes the code, rates the change's risk, rejects import cycles and runs the tests. Enable it once per clone with `git config core.hooksPath .githooks`, or run it by hand with `python scripts/gitnexus_gate.py`.
+
+## Licence
+
+Threadwake is available under the [MIT License](LICENSE). The Agent Autoloop engine in `vendor/agent-autoloop/` belongs to its own authors and has its own [MIT licence](vendor/agent-autoloop/LICENSE).

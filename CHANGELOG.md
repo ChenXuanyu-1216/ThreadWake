@@ -2,6 +2,10 @@
 
 Versions follow `major.minor.patch`. The version you have is in `threadwake/__init__.py`.
 
+## Not released yet
+
+- Threadwake is available under the MIT License.
+
 ## 2.1.0 (2026-12-22)
 
 ### Claude Code beside Codex
