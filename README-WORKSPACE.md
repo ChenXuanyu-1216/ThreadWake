@@ -11,7 +11,7 @@ One browser app for your Threadwake installation: **Sessions**, **Tasks**, **PR 
 Double-click `Threadwake-Workspace.pyw` (or run `python threadwake.py app`) to open the local browser page at `http://127.0.0.1:8766/`. Python 3.10+, Node 24+ and Codex CLI are the same prerequisites as the existing Threadwake commands. Sign in to Codex if needed. Claude Code is optional: install it and sign in with your own account to use it. The sidebar shows whether it is ready.
 
 1. Click **Start hub** if the status is offline. This starts Threadwake's existing Windows sign-in service. If the repository was renamed from RunLedger to ThreadWake, it also repairs the known previous project-review and GitHub rule paths when their replacements exist.
-2. In **Sessions**, choose **+** next to Projects and paste an absolute local project folder, such as `D:\我的项目\DailyBoss` or `D:\我的项目\my-project`. Git is optional.
+2. In **Sessions**, choose **+** next to Projects and paste an absolute local project folder, such as `D:\code\my-project`. Git is optional.
 3. Choose **+** next to Sessions. Pick the agent, **Codex** or **Claude Code**. Pick **Read and analyze** for read-only access, or **Edit files** to let the agent edit the project folder. The agent and access are fixed for the session.
 4. Send a task or question. The agent receives it in its workspace through the persistent hub. Continue with follow-up messages in the same session. The composer accepts up to 4,000 characters.
 5. The session appears as one thread: your messages, the agent's runs with their commands, and decisions. Answer a decision in the thread or under **Waiting for you**. Stop a running or queued run from its entry in the thread.

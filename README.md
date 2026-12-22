@@ -1,8 +1,10 @@
 # Threadwake
 
-Threadwake is a local automation hub for Codex and Claude Code on Windows. It runs them for you in the background, on request or on a schedule, and gives you one browser app to follow the work, answer their questions and review the results. Everything runs on your own computer, with your own sign-ins.
+Threadwake is a local automation hub for Codex and Claude Code on Windows. It runs them for you in the background, on request or on a schedule, and gives you one browser app to follow the work, answer their questions and review the results. Everything runs on your own computer, with your own sign-ins. The app is in English and Simplified Chinese.
 
-Earlier releases were called RunLedger. Existing installations keep working: both CLI filenames, the `~/.runledger/` profile and the `RUNLEDGER_*` environment variables are still accepted. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+**中文简介：** Threadwake 是在 Windows 本机运行的自动化中枢，让 Codex 和 Claude Code 在后台为你工作：运行会话、定时执行任务、审查 GitHub PR，并在同一个网页应用中回答它们的问题。界面支持简体中文，默认跟随系统语言，也可以在侧栏的“语言”中切换。
+
+![A session in which Claude Code answers a question about the code and Codex reviews the answer. Decisions waiting for you are on the right.](docs/images/sessions.png)
 
 ## What it does
 
@@ -16,11 +18,21 @@ Earlier releases were called RunLedger. Existing installations keep working: bot
 
 When an agent needs a choice from you, it asks with a decision card. Cards appear in the session thread and under **Waiting for you**, and you can also answer them from the command line.
 
+![The PR reviews page in Simplified Chinese, with a review by Claude Code waiting for a decision.](docs/images/pr-reviews-zh.png)
+
+*Both pictures show made-up projects.*
+
 The work itself is done by the [Agent Autoloop](vendor/README.md) engine, which ships in this repository. It runs as a per-user background service, so scheduled tasks and reviews continue while the app is closed, as long as the computer is awake and you are signed in to Windows.
+
+## Before you rely on it
+
+Threadwake is a personal project. Its automated tests use the real engine but simulate Codex, Claude Code and GitHub. The [checklist for testing with real agents](docs/real-agent-checklist.md) has not been completed yet. Until it has, start with read-only sessions, and keep Codex as the reviewer for pull requests from people you don't know: the limits that keep Claude Code to reading there are [untested](#pr-reviews-1).
+
+[CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
 ## Requirements
 
-- Windows 10 or 11. POSIX works for the command line where it already did.
+- Windows 10 or 11. Some of the command line may also work on Linux and macOS, but it is not tested there.
 - Python 3.10 or newer. No Python packages are needed.
 - Node.js 24 or newer, for the engine.
 - Git.
@@ -30,10 +42,16 @@ The work itself is done by the [Agent Autoloop](vendor/README.md) engine, which 
 
 ## Quick start
 
-1. Double-click `Threadwake-Workspace.pyw`, or run `python threadwake.py app` in this folder. The app opens at `http://127.0.0.1:8766/`.
-2. If the sidebar says **Hub stopped**, choose **Start hub**. This starts the engine and registers it to start when you sign in to Windows.
-3. In **Sessions**, choose **+** next to Projects and enter a local folder, such as `D:\code\my-project`.
-4. Choose **+** next to Sessions, pick an agent and **Read and analyze** or **Edit files**, and send your first task.
+1. Get Threadwake. Clone it, or choose **Code**, then **Download ZIP** on GitHub and unpack it. There is nothing to install or build. Put it where it can stay, because the background service runs from this folder.
+
+   ```powershell
+   git clone https://github.com/ChenXuanyu-1216/ThreadWake.git
+   ```
+
+2. Double-click `Threadwake-Workspace.pyw`, or run `python threadwake.py app` in that folder. The app opens at `http://127.0.0.1:8766/`.
+3. If the sidebar says **Hub stopped**, choose **Start hub**. This starts the engine and registers it to start when you sign in to Windows.
+4. In **Sessions**, choose **+** next to Projects and enter a local folder, such as `D:\code\my-project`.
+5. Choose **+** next to Sessions, pick an agent and **Read and analyze** or **Edit files**, and send your first task.
 
 `python threadwake.py app --port 8780 --no-browser` picks another port and prints the URL instead of opening a browser. **Close app** stops only the page server. The hub keeps running. `Threadwake-Workbench.pyw` opens the same app on the PR reviews page.
 
@@ -175,6 +193,8 @@ The hub listens on `127.0.0.1:3361` by default. Prompts, answers, commands and e
 From 2.0, choose **Close app**, update the folder and open the app again. Your data is kept. Read [what to do before you upgrade](CHANGELOG.md#before-you-upgrade-from-20) if you may want to go back.
 
 ### From RunLedger or Threadwake 1.x
+
+Earlier releases were called RunLedger. Existing installations keep working: both CLI filenames, the `~/.runledger/` profile and the `RUNLEDGER_*` environment variables are still accepted.
 
 Threadwake 2.0 moved the code into one `threadwake/` package and replaced the separate dashboard and Tk workbench with the app. Hub rules on your computer may still point at old file paths, so those paths remain as small shims:
 
