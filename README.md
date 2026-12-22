@@ -2,7 +2,7 @@
 
 Threadwake is a local automation hub for Codex and Claude Code on Windows. It runs them for you in the background, on request or on a schedule, and gives you one browser app to follow the work, answer their questions and review the results. Everything runs on your own computer, with your own sign-ins.
 
-Earlier releases were called RunLedger. Existing installations keep working: both CLI filenames, the `~/.runledger/` profile and the `RUNLEDGER_*` environment variables are still accepted.
+Earlier releases were called RunLedger. Existing installations keep working: both CLI filenames, the `~/.runledger/` profile and the `RUNLEDGER_*` environment variables are still accepted. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
 ## What it does
 
@@ -170,7 +170,11 @@ Run history opens SQLite read-only on every request and never creates or changes
 
 The hub listens on `127.0.0.1:3361` by default. Prompts, answers, commands and error details are stored locally in plain text. Worker logs used by `loop evidence` and `loop github report` are removed by the engine after 14 days.
 
-## Upgrading from RunLedger or Threadwake 1.x
+## Upgrading
+
+From 2.0, choose **Close app**, update the folder and open the app again. Your data is kept. Read [what to do before you upgrade](CHANGELOG.md#before-you-upgrade-from-20) if you may want to go back.
+
+### From RunLedger or Threadwake 1.x
 
 Threadwake 2.0 moved the code into one `threadwake/` package and replaced the separate dashboard and Tk workbench with the app. Hub rules on your computer may still point at old file paths, so those paths remain as small shims:
 
