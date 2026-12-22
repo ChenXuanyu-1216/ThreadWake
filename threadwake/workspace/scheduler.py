@@ -9,9 +9,10 @@ import hashlib
 import json
 from pathlib import Path
 
+from ..hub.agents import AGENTS, other_agent
 from ..hub.client import hub_database
 from ..hub.evidence import read_turns
-from .dispatch import AGENTS, handoff_rule_name, other_agent, review_event_type, review_rule_name, session_event, session_rule
+from .dispatch import handoff_rule_name, review_event_type, review_rule_name, session_event, session_rule
 from .store import Workspace, stamp
 
 # The hub refuses an event whose detail is longer than this, and with it the scheduler's whole receipt.

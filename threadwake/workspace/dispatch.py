@@ -1,8 +1,7 @@
 """Route workspace messages through the local hub: per-project rules, the scheduler rule, events."""
-import os
 import time
 
-from ..hub.claude import PROGRAM_ENV
+from ..hub.agents import AGENTS, base_agent, check_agent, other_agent
 from ..hub.client import hub_call
 from ..hub.rules import SCHEDULER_MODULE, edit_rules, migrate
 from ..paths import ROOT, profile, python_program
@@ -44,14 +43,6 @@ HANDOFF_WORKER_PROMPT = (
     "the sub-task, say why in that detail."
 )
 SCHEDULER = "workspace-scheduler"
-# Each session runs on one of these agents. The key is the agent id in rules.json and the engine's `use`.
-AGENTS = {"codex": "Codex", "claude": "Claude Code"}
-
-
-def check_agent(agent):
-    if agent not in AGENTS:
-        raise ValueError("Choose Codex or Claude Code.")
-    return agent
 
 
 def rule_name(project, mode, agent="codex", handoff=False):
@@ -78,24 +69,6 @@ def session_event(session):
 
 def prompt_for(agent):
     return PROMPT if agent == "codex" else PROMPT.replace("Codex workspace assistant", f"{AGENTS[agent]} workspace assistant")
-
-
-def base_agent(config, agent):
-    """The user's own agent of this kind. Claude Code is added from the Codex worker the first time it is used."""
-    codex = config["agents"].get("codex")
-    if not codex or codex.get("use") != "codex":
-        raise ValueError("Initialize the local Codex worker first.")
-    if agent == "codex":
-        return codex
-    base = config["agents"].get(agent)
-    if base is None:
-        base = {"name": AGENTS[agent], "worker": codex["worker"], "use": agent, "access": "edit"}
-        if os.environ.get(PROGRAM_ENV):
-            base["program"] = os.environ[PROGRAM_ENV]
-        config["agents"][agent] = base
-    elif base.get("use") != agent:
-        raise ValueError(f"rules.json already has an agent named {agent} that is not {AGENTS[agent]}. Rename it first.")
-    return base
 
 
 def handoff_type(project, mode, agent="codex"):
@@ -181,10 +154,6 @@ def register_handoff_rule(config, project, mode, agent):
         config["rules"].append(dict(rule, parallel=1, title="Handoff-{id}"))
         changed = True
     return changed
-
-
-def other_agent(agent):
-    return "claude" if check_agent(agent) == "codex" else "codex"
 
 
 def review_rule_name(project, reviewer):

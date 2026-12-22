@@ -9,12 +9,13 @@ import threading
 import uuid
 
 from ..github.account import repo_for
+from ..hub.agents import check_agent, other_agent
 from ..hub.client import hub_database
 from ..hub.evidence import read_turns
 from ..hub.messages import translate, translate_card, translate_run
 from ..paths import profile, workspace_db
-from .dispatch import (check_agent, dispatch, ensure_review_rule, ensure_rule, ensure_scheduler, handoff_rule_name,
-                       other_agent, review_rule_name, session_rule)
+from .dispatch import (dispatch, ensure_review_rule, ensure_rule, ensure_scheduler, handoff_rule_name,
+                       review_rule_name, session_rule)
 
 
 def stamp(moment):

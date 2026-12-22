@@ -7,6 +7,8 @@ session thread calls them, so a card and its run can be matched by number.
 import re
 from typing import NamedTuple
 
+from .agents import AGENTS, other_agent
+
 HAN = re.compile(r"[\u4e00-\u9fff]")
 RUN_KEY = re.compile(r"run:(\d+):([\w-]+)")
 TIMER_KEY = re.compile(r"timer:\d+:rule-gone")
@@ -19,7 +21,6 @@ OUTCOMES = {
     "rule-gone": ("was dropped: its rule is gone", "已取消：规则不在了"),
     "done": ("finished", "已完成"),
 }
-AGENTS = {"codex": "Codex", "claude": "Claude Code"}
 # The rule names built in workspace/dispatch.py and github/workflow.py, which sit above this module.
 # tests/test_card_titles.py checks that every one of them is recognised.
 SESSION = re.compile(r"workspace:[^:]+:(?:(claude):)?(?:read|edit)|workspace-team:[^:]+:(codex|claude):(?:read|edit)")
@@ -45,7 +46,7 @@ def runs_of(rule):
         name = AGENTS[match[1]]
         return Runs(f"{name} review", f"a {name} review", f"{name} 审查", f"{name} 审查")
     if match := HANDOFF.fullmatch(rule):
-        name = AGENTS["claude" if match[1] == "codex" else "codex"]  # the rule names the author; the other one helps
+        name = AGENTS[other_agent(match[1])]  # the rule names the author; the other one helps
         return Runs(f"{name} sub-task", f"a {name} sub-task", f"{name} 子任务", f"{name} 子任务")
     if rule.startswith("github-review:"):
         return Runs("PR review run", "a PR review", "PR 审查运行", "PR 审查")

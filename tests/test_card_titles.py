@@ -5,8 +5,9 @@ import re
 import unittest
 
 from threadwake.github.workflow import rule_names
+from threadwake.hub.agents import AGENTS, other_agent
 from threadwake.hub.titles import OUTCOMES, card_title
-from threadwake.workspace.dispatch import AGENTS, SCHEDULER, handoff_rule_name, other_agent, review_rule_name, rule_name
+from threadwake.workspace.dispatch import SCHEDULER, handoff_rule_name, review_rule_name, rule_name
 
 DECIDE = Path(__file__).resolve().parents[1] / "vendor" / "agent-autoloop" / "kernel" / "decide.ts"
 PROJECT = "3f9c0a7be1d24c58a1b2c3d4e5f60718"
