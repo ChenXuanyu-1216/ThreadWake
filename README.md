@@ -10,7 +10,7 @@ Earlier releases were called RunLedger. Existing installations keep working: bot
 | --- | --- |
 | **Sessions** | Add a local folder as a project, start a session on Codex or Claude Code that may only read or may edit files, and send it tasks. Replies, the commands the agent ran, and decisions appear as one thread. The other agent can review each answer, or take sub-tasks that the session's agent hands it. Work continues after you close the page. |
 | **Tasks** | Schedule instructions for Codex or Claude Code once or on a repeat (every 15 or 30 minutes, hourly, daily or weekly). Run a task now, pause it, resume it or cancel it. |
-| **PR reviews** | Watch a public GitHub repository. Codex reviews each new ready pull request in a read-only folder and leaves you an advisory decision. Nothing is ever written to GitHub. |
+| **PR reviews** | Watch a public GitHub repository. Codex or Claude Code, whichever you choose for that repository, reviews each new ready pull request read-only and leaves you an advisory decision. Nothing is ever written to GitHub. |
 | **Run history** | Search earlier direct Codex runs by prompt, answer or folder, and open one to see its answer, commands, exit codes, file changes and usage. Read-only. |
 | **GitHub** | See the repositories of your GitHub CLI account and link each one to a local checkout. Sign-in stays with GitHub CLI. |
 
@@ -77,7 +77,11 @@ python threadwake.py loop github runs owner/name
 python threadwake.py loop github report <run-id>
 ```
 
-`setup` registers a poller that runs every 15 minutes. Use `--every 30` or `--every 60` for a longer interval. Repeating setup keeps your configuration. `poll` checks immediately. `report` prints the full Codex review from the retained worker log. To pause or inspect a repository's poller:
+`setup` registers a poller that runs every 15 minutes. Use `--every 30` or `--every 60` for a longer interval. Repeating setup keeps your configuration. `poll` checks immediately. `report` prints the full review from the retained worker log.
+
+Codex reviews by default. Add `--reviewer claude` to have Claude Code do it, also for a repository you already watch, and `--reviewer codex` to change back.
+
+To pause or inspect a repository's poller:
 
 ```powershell
 python threadwake.py loop runs github-poll:owner/name
@@ -113,8 +117,12 @@ This opens the app on the Run history page, on port 8765 by default, reading `~/
 
 1. The poller makes unauthenticated, read-only requests to the GitHub API. It finds ready (non-draft) open pull requests and records their head and base commits, their check runs, the combined commit status and the changed-file patches.
 2. A new revision or a change in CI produces a new event. Repeated observations reuse the same event ID, so the hub ignores duplicates.
-3. Codex reviews the captured diff in a dedicated read-only folder under `.threadwake/github/`. It waits for running checks before it writes an advisory decision card. Missing checks and incomplete diff coverage are reported explicitly.
+3. The repository's reviewer, Codex or Claude Code, reads the captured diff in a dedicated folder under `.threadwake/github/`. It waits for running checks before it writes an advisory decision card. Missing checks and incomplete diff coverage are reported explicitly.
 4. When you answer the card, the review thread resumes and records your decision for that observation.
+
+You can change a repository's reviewer at any time, on the page or with `--reviewer`. The change applies from the next review, which starts a fresh conversation. A review that is already running finishes with the old reviewer. Pull requests that were already reviewed are not reviewed again until they get a new commit or a CI change.
+
+Anyone can open a pull request on a public repository, so its text may try to give the reviewer orders. Codex reviews in its own read-only sandbox. Claude Code has no such sandbox here: it reviews in plan mode, which is a set of permissions. Threadwake therefore writes a `.claude/settings.json` into the review folder that denies shell commands, file edits, web access, sub-agents, MCP tools and other tools that act outside the folder, and blocks reading files elsewhere. Blocking those reads needs Claude Code 2.1.257 or later. An existing settings file is left alone. **These limits follow Claude Code's documentation and have not yet been tried with a real Claude Code.** Section H of the [real-agent checklist](docs/real-agent-checklist.md) tests them.
 
 Threadwake never comments on, approves, merges or pushes to a pull request, and never runs its code. An observation is a point-in-time record, so check GitHub for current mergeability and required checks.
 
@@ -139,7 +147,7 @@ The two agents can work together in two ways. Both are off by default, and both 
 
 Text that one agent passes to the other is labelled as data written by another model, not as instructions. This limits prompt injection between the agents to what the session's own access allows. It does not remove it.
 
-For automated use, providers generally recommend API keys rather than personal subscriptions, as the [engine's README](vendor/agent-autoloop/README.en.md) notes. To run Claude Code with an API key or through a gateway, point the `program` field of the `claude` agent in `rules.json` at a launcher script, as that README describes. Threadwake does not create key files. Direct runs, Run history and PR reviews use Codex only.
+For automated use, providers generally recommend API keys rather than personal subscriptions, as the [engine's README](vendor/agent-autoloop/README.en.md) notes. To run Claude Code with an API key or through a gateway, point the `program` field of the `claude` agent in `rules.json` at a launcher script, as that README describes. Threadwake does not create key files. Direct runs and Run history use Codex only.
 
 ### The app
 
@@ -179,7 +187,7 @@ Threadwake 2.0 moved the code into one `threadwake/` package and replaced the se
 python -m unittest discover -s tests -t . -v
 ```
 
-The suite uses fixture subprocesses, real temporary Git repositories and the real hub kernel through Node round-trip tests. It covers run evidence, rules setup and migration, the GitHub poller, scheduled dispatch, the Claude Code availability check, Claude Code sessions, cross-review and hand-off through the real kernel, the app's security checks, the Run history API, the PR reviews API, and the browser app's helpers and module imports under a small fake DOM. Codex, Claude Code and GitHub responses are simulated: no test runs a real agent or uses anyone's account.
+The suite uses fixture subprocesses, real temporary Git repositories and the real hub kernel through Node round-trip tests. It covers run evidence, rules setup and migration, the GitHub poller, choosing and changing the PR reviewer, scheduled dispatch, the Claude Code availability check, Claude Code sessions, cross-review and hand-off through the real kernel, the app's security checks, the Run history API, the PR reviews API, and the browser app's helpers and module imports under a small fake DOM. Codex, Claude Code and GitHub responses are simulated: no test runs a real agent or uses anyone's account.
 
 To try Run history on demo data without touching your own:
 

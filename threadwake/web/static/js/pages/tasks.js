@@ -4,7 +4,7 @@
 import { t, diagnostic, pollSummary } from "../language.js";
 
 import { $, button, clear, due, empty, h, stateBadge } from "../dom.js";
-import { agentName, app, claudeStatus, hubSchedules, perform } from "../state.js";
+import { agentName, app, hubSchedules, offerClaude, perform } from "../state.js";
 import { openProjectDialog, openSession, project } from "./sessions.js";
 
 const REPEATS = { 0: "Once", 15: "Every 15 minutes", 30: "Every 30 minutes", 60: "Every hour", 1440: "Every day", 10080: "Every week" };
@@ -60,11 +60,7 @@ export function setup() {
     const start = new Date(Date.now() + 5 * 60 * 1000);
     start.setMinutes(start.getMinutes() - start.getTimezoneOffset());
     $("task-start").value = start.toISOString().slice(0, 16);
-    const claude = claudeStatus();
-    const option = $("task-agent").querySelector('option[value="claude"]');
-    option.disabled = claude.state !== "ready";
-    option.textContent = claude.state === "ready" ? "Claude Code" : `Claude Code (${diagnostic(claude.message)})`;
-    if (option.disabled) $("task-agent").value = "codex";
+    offerClaude($("task-agent"));
     $("schedule-dialog").showModal();
   });
   $("schedule-form").addEventListener("submit", (event) => {

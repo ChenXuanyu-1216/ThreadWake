@@ -168,13 +168,30 @@ check("a notice card offers Mark handled", () => {
   assert.deepEqual(buttons.map((b) => b.textContent), ["Mark handled"]);
 });
 
-const { app, hubSchedules } = await import(pathToFileURL(join(JS, "state.js")));
+const { agentOf, agentReady, app, hubSchedules } = await import(pathToFileURL(join(JS, "state.js")));
 check("the hub's schedules leave out rules without a next run and Threadwake's own scheduler", () => {
   assert.deepEqual(hubSchedules(), [], "a stopped hub has no lines");
   app.model.hub = { online: true, lines: [
     { id: "workspace-scheduler", next: "2026-12-21T12:00:00Z" }, { id: "on-event" }, { id: "nightly", next: "2026-12-22T02:00:00Z" }] };
   assert.deepEqual(hubSchedules().map((line) => line.id), ["nightly"]);
   app.model.hub = { online: false };
+});
+
+check("who reviewed comes from the hub's list of agents", () => {
+  app.model.hub = { online: true, agents: [{ id: "threadwake-pr-1", use: "codex" }, { id: "threadwake-pr-1-claude", use: "claude" },
+    { id: "poller", use: "command" }] };
+  assert.deepEqual(["threadwake-pr-1", "threadwake-pr-1-claude", "poller", "gone", undefined].map(agentOf),
+    ["codex", "claude", undefined, undefined, undefined]);
+  app.model.hub = { online: false };
+  assert.equal(agentOf("threadwake-pr-1"), undefined);
+});
+check("Claude Code is offered only when it is ready", () => {
+  for (const state of ["checking", "missing", "signed_out", "unavailable", "ready"]) {
+    app.model.agents = { claude: { state, message: "" } };
+    assert.equal(agentReady("claude"), state === "ready", state);
+    assert.equal(agentReady("codex"), true);
+  }
+  app.model.agents = {};
 });
 
 const { resolveLanguage, t } = await import(pathToFileURL(join(JS, "language.js")));

@@ -1,17 +1,18 @@
-// PR reviews: public repositories polled by the hub and Codex's read-only reviews of their PRs.
+// PR reviews: public repositories polled by the hub, and Codex's or Claude Code's read-only reviews of their PRs.
 "use strict";
 
 import { t, diagnostic, pollSummary } from "../language.js";
 
 import { $, button, clear, due, empty, h, plural, safeGithubUrl, stateBadge, time } from "../dom.js";
 import { inline, markdown } from "../markdown.js";
-import { api, app, notify, perform, storage } from "../state.js";
+import { agentName, agentOf, agentReady, api, app, claudeStatus, notify, offerClaude, perform, storage } from "../state.js";
 import { decision } from "../decision.js";
 
 let selected = storage("tw-review-repo");
 let kind = "review";
 let runs = null;        // { key, runs, nextBefore } for the selected repository and kind
 let runsError = "";
+const chosen = new Map();   // repository -> reviewer just chosen, shown until the hub has reloaded its rules
 const reports = new Map();  // run id -> { answers } | { error } | "loading"
 
 const repos = () => app.model.reviews || [];
@@ -37,6 +38,19 @@ function schedule(line) {
   return [due(line.next, t("Next check "), t("Check due now")), line.every ? ` (${line.every})` : ""];
 }
 
+function reviewerOf(repo) {
+  const current = agentOf(repo.review?.agent);
+  if (chosen.get(repo.repo) === current) chosen.delete(repo.repo);
+  return chosen.get(repo.repo) || current;
+}
+
+function switchReviewer(repo, next) {
+  perform("/api/reviews/reviewer", { repo, reviewer: next }, () => {
+    chosen.set(repo, next);
+    notify(t("{0} takes over from the next review.", agentName(next)));
+  });
+}
+
 function reportBlock(run) {
   const report = reports.get(run.id);
   if (!report) {
@@ -56,8 +70,9 @@ function reportBlock(run) {
 
 function runRow(run) {
   const links = [...new Set([run.link, ...(run.events || []).map((e) => e.link)].map(safeGithubUrl).filter(Boolean))];
+  const reviewer = kind === "review" ? agentOf(run.agent) : undefined;
   return h("li", { class: "run" },
-    h("div", { class: "run-head" }, h("strong", {}, t("Run {0}", run.id)), time(run.createdAt), stateBadge(run.state)),
+    h("div", { class: "run-head" }, h("strong", {}, reviewer ? `${agentName(reviewer)} ${t("run")} ${run.id}` : t("Run {0}", run.id)), time(run.createdAt), stateBadge(run.state)),
     run.summary ? h("p", { class: "plain" }, inline(kind === "poll" ? pollSummary(run.summary) : run.summary)) : null,
     run.error ? h("p", { class: "error-text" }, diagnostic(run.error)) : null,
     links.length ? h("p", { class: "links" }, links.map((href) =>
@@ -74,21 +89,27 @@ function renderMain() {
   }
   if (!repo) {
     clear(main, empty(t("Review pull requests automatically"),
-      t("Add a public repository. The hub checks it for ready PRs, Codex reviews each new revision read-only, and you decide what happens next. Nothing is posted to GitHub.")));
+      t("Add a public repository. The hub checks it for ready PRs, Codex or Claude Code reviews each new revision read-only, and you decide what happens next. Nothing is posted to GitHub.")));
     return;
   }
   const rule = `github-review:${repo.repo}`;
   const cards = (app.model.hub.cards || []).filter((card) => card.rule === rule);
   const paused = Boolean(repo.poll?.paused);
   const list = runs && runs.key === key() ? runs.runs : null;
+  const reviewer = reviewerOf(repo);
+  const other = reviewer === "claude" ? "codex" : "claude";
   clear(main,
     h("header", { class: "page-head" },
-      h("div", {}, h("h1", { id: "reviews-title" }, repo.repo), h("p", { class: "meta" }, schedule(repo.poll))),
+      h("div", {}, h("h1", { id: "reviews-title" }, repo.repo), h("p", { class: "meta" }, schedule(repo.poll)),
+        reviewer ? h("p", { class: "meta" }, t("Reviewed by {0}", agentName(reviewer)),
+          agentReady(other) ? null : ` (${t("{0} is not available: {1}", agentName(other), diagnostic(claudeStatus().message))})`) : null),
       h("div", { class: "actions" },
         button(t("Check now"), () => perform("/api/reviews/poll", { repo: repo.repo }, () => notify(t("Check queued. It appears under Checks."))),
           { class: "primary", disabled: app.busy || paused || !app.model.hub.online }),
         button(paused ? t("Resume checks") : t("Pause checks"), () => perform("/api/automations/action",
           { id: `github-poll:${repo.repo}`, action: paused ? "resume" : "pause" }), { disabled: app.busy || !app.model.hub.online }),
+        reviewer ? button(t("Switch to {0}", agentName(other)), () => switchReviewer(repo.repo, other),
+          { disabled: app.busy || !app.model.hub.online || !agentReady(other) }) : null,
         h("a", { class: "button", href: safeGithubUrl(`https://github.com/${repo.repo}/pulls`), target: "_blank", rel: "noopener noreferrer" }, t("Open PRs")))),
     cards.length ? h("section", { class: "callout" }, h("h2", {}, plural(cards.length, "review decision") + t(" waiting")),
       cards.map((card) => decision(card))) : null,
@@ -105,6 +126,7 @@ function renderMain() {
 
 export function render() {
   keepSelection();
+  offerClaude($("review-agent"));
   clear($("review-repos"), repos().length ? repos().map((item) => h("button", {
     type: "button", class: "pick" + (item.repo === selected ? " selected" : ""), "aria-current": item.repo === selected ? "true" : null,
     onclick: () => choose(item.repo),
@@ -140,11 +162,12 @@ export function setup() {
   $("review-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const repo = $("review-repo").value.trim();
-    perform("/api/reviews/enable", { repo, every: Number($("review-every").value) }, (result) => {
+    perform("/api/reviews/enable", { repo, every: Number($("review-every").value), reviewer: $("review-agent").value }, (result) => {
       $("review-repo").value = "";
       selected = result.repo;
       runs = null;
-      notify(t("PR reviews enabled for {0}. The first check runs once the hub reloads its rules.", result.repo));
+      notify(result.changed ? t("PR reviews enabled for {0}. The first check runs once the hub reloads its rules.", result.repo)
+        : t("{0} is already being watched. Its schedule and reviewer stay the same.", result.repo));
     });
   });
 }

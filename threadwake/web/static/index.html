@@ -107,6 +107,8 @@
             <input id="review-repo" placeholder="owner/name" autocomplete="off" spellcheck="false" required pattern="[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.\-]{1,100}">
             <label for="review-every">Check for new PRs</label>
             <select id="review-every"><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option></select>
+            <label for="review-agent">Reviewer</label>
+            <select id="review-agent"><option value="codex">Codex</option><option value="claude">Claude Code</option></select>
             <button type="submit" class="primary">Enable PR reviews</button>
           </form>
         </aside>

@@ -135,6 +135,34 @@ class ReviewRouteTests(unittest.TestCase):
         self.assertEqual(self.call("/api/reviews/enable", {"repo": "not a repo"})[0], 400)
         self.assertEqual(self.call("/api/nope")[0], 400)
 
+    def test_choosing_and_changing_the_reviewer(self):
+        home = self.base / "hub"
+        home.mkdir()
+        (home / "rules.json").write_text(json.dumps({
+            "sources": {"local": {"name": "Local"}}, "channels": {}, "rules": [],
+            "agents": {"codex": {"name": "Codex", "worker": "w", "use": "codex", "access": "edit"}},
+        }), encoding="utf-8")
+
+        def reviewer():
+            rules = json.loads((home / "rules.json").read_text(encoding="utf-8"))
+            to = next(rule["to"] for rule in rules["rules"] if rule["name"] == "github-review:alex/notes")
+            return rules["agents"][to]["use"]
+
+        with patch("threadwake.hub.rules.check"), patch("threadwake.github.workflow.GITHUB_DATA", self.base / "evidence"):
+            code, body = self.call("/api/reviews/reviewer", {"repo": "alex/notes", "reviewer": "claude"})
+            self.assertEqual((code, body["error"]), (400, "This repository isn't being watched yet. Add it first."))
+            code, body = self.call("/api/reviews/enable", {"repo": "alex/notes", "reviewer": "claude"})
+            self.assertEqual((code, body["changed"], reviewer()), (200, True, "claude"))
+            code, body = self.call("/api/reviews/enable", {"repo": "alex/notes"})
+            self.assertEqual((code, body["changed"], reviewer()), (200, False, "claude"))
+            code, body = self.call("/api/reviews/reviewer", {"repo": "Alex/Notes", "reviewer": "codex"})
+            self.assertEqual((code, body), (200, {"repo": "alex/notes", "reviewer": "codex", "changed": True}))
+            self.assertEqual(reviewer(), "codex")
+            for data in ({"repo": "alex/notes", "reviewer": "gemini"}, {"repo": "alex/notes", "reviewer": ["codex"]},
+                         {"repo": "alex/notes"}, {"repo": "not a repo", "reviewer": "codex"}):
+                self.assertEqual(self.call("/api/reviews/reviewer", data)[0], 400, data)
+            self.assertEqual(reviewer(), "codex")
+
 
 if __name__ == "__main__":
     unittest.main()

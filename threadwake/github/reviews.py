@@ -6,7 +6,7 @@ from ..hub.evidence import answers
 from ..hub.messages import translate_run
 from ..paths import profile
 from .poll import repository
-from .workflow import enable, rule_names
+from .workflow import enable, rule_names, set_reviewer
 
 
 def repositories(state):
@@ -40,11 +40,15 @@ def poll_now(repo):
     return hub_call(f"/v1/rules/{quote(poll, safe='')}/run", {})
 
 
-def add(repo, every):
+def add(repo, every, reviewer="codex"):
     if every not in {15, 30, 60}:
         raise ValueError("Poll every 15, 30 or 60 minutes.")
-    changed, folder = enable(repository(repo), every)
+    changed, folder = enable(repository(repo), every, reviewer=reviewer)
     return {"repo": repository(repo), "changed": changed, "evidence": str(folder)}
+
+
+def change_reviewer(repo, reviewer):
+    return {"repo": repository(repo), "reviewer": reviewer, "changed": set_reviewer(repo, reviewer)}
 
 
 def report(run):

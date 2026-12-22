@@ -23,13 +23,16 @@ USAGE = """python threadwake.py loop <command>
 
 def github(args):
     from ..github.poll import repository
-    from ..github.workflow import enable, rule_names
+    from ..github.workflow import enable, rule_names, set_reviewer
+    from .agents import AGENTS
 
     parser = argparse.ArgumentParser(prog="threadwake loop github")
     sub = parser.add_subparsers(dest="action", required=True)
     install = sub.add_parser("setup", help="register a public repository for automatic PR review")
     install.add_argument("repo", type=repository)
     install.add_argument("--every", type=int, choices=(15, 30, 60), default=15, help="polling interval in minutes")
+    install.add_argument("--reviewer", choices=tuple(AGENTS),
+                         help="who reviews: codex (the default) or claude; also changes a repository already watched")
     install.add_argument("--data-dir", type=Path, default=GITHUB_DATA, help="directory for public PR evidence")
     sub.add_parser("poll", help="poll the repository now").add_argument("repo", type=repository)
     sub.add_parser("runs", help="show PR-review history").add_argument("repo", type=repository)
@@ -48,7 +51,9 @@ def github(args):
         code = setup(ROOT, 3361)
         if code:
             return code
-    _, data = enable(options.repo, options.every, options.data_dir)
+    _, data = enable(options.repo, options.every, options.data_dir, options.reviewer or "codex")
+    if options.reviewer:
+        set_reviewer(options.repo, options.reviewer)
     print(f"GitHub workflow: {options.repo}\nPoll rule: {poll_name}\nReview rule: {review_name}\nEvidence: {data}")
     print(f"After the hub reloads the rules, run: python threadwake.py loop github poll {options.repo}")
     return 0

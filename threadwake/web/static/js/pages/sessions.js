@@ -6,7 +6,7 @@ import { t, diagnostic } from "../language.js";
 import { decision } from "../decision.js";
 import { $, button, clear, due, empty, h, plural, shortPath, stateBadge, time } from "../dom.js";
 import { inline, markdown } from "../markdown.js";
-import { agentName, api, app, claudeStatus, hubSchedules, notify, perform, storage } from "../state.js";
+import { agentName, agentReady, api, app, claudeStatus, hubSchedules, notify, perform, storage } from "../state.js";
 
 let projectId = storage("tw-project");
 let sessionId = storage("tw-session");
@@ -112,10 +112,6 @@ function commandsBlock(commands) {
 
 function knot(kind, head, body, extra) {
   return h("li", { class: `knot knot-${kind}` }, h("div", { class: "knot-head" }, head), body, extra);
-}
-
-function agentReady(agent) {
-  return agent !== "claude" || claudeStatus().state === "ready";
 }
 
 function openSessionDialog() {
